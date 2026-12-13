@@ -375,3 +375,11 @@ td code, .device-card-ieee code { font:11px/1.4 var(--mono); overflow-wrap:anywh
 .log-category-main small { color:var(--muted); font-size:12px; line-height:1.4; white-space:normal; }
 .log-category > b { flex:0 0 auto; min-width:34px; padding:4px 8px; border-radius:20px; background:var(--panel2); text-align:center; font-variant-numeric:tabular-nums; }
 .log-category-arrow { color:var(--accent); font-size:24px; line-height:1; }
+
+/* 0.2.0 – MQTT traffic breakdown */
+.mqtt-groups{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:8px 0 12px}
+.mqtt-groups>div{display:flex;flex-direction:column;gap:3px;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);min-width:0}
+.mqtt-groups b{font-size:19px;font-variant-numeric:tabular-nums}
+.mqtt-groups span{color:var(--muted);font-size:11px}
+.topic-details{margin-top:8px}.topic-details summary{color:var(--accent);cursor:pointer;font-size:12px}
+@media(max-width:700px){.mqtt-groups{grid-template-columns:repeat(2,minmax(0,1fr))}}
