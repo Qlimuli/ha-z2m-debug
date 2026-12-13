@@ -1,14 +1,22 @@
 configuration:
-  z2m_base_url:
-    name: Zigbee2MQTT Base URL
-    description: URL des Zigbee2MQTT Web-Interfaces
+  base_topic:
+    name: Basis-Topic
+    description: MQTT-Basis-Topic von Zigbee2MQTT (Standard "zigbee2mqtt").
+  log_buffer:
+    name: Log-Puffer
+    description: Wie viele Log-Zeilen im Speicher gehalten werden (Live-Ansicht).
+  map_include_routes:
+    name: Routen in Netzwerkkarte
+    description: Fordert beim Scan zusätzlich die Routing-Tabellen an. Dauert länger und erzeugt mehr Funkverkehr.
   mqtt_host:
-    name: MQTT Host
+    name: MQTT-Host (optional)
+    description: Nur ausfüllen, wenn der MQTT-Broker nicht automatisch erkannt wird.
   mqtt_port:
-    name: MQTT Port
-  mqtt_user:
-    name: MQTT User
+    name: MQTT-Port
+    description: Port des MQTT-Brokers (nur mit eigenem Host).
+  mqtt_username:
+    name: MQTT-Benutzer
+    description: Nur mit eigenem Host.
   mqtt_password:
-    name: MQTT Password
-  log_level:
-    name: Log Level
+    name: MQTT-Passwort
+    description: Nur mit eigenem Host.
