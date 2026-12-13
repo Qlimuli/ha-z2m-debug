@@ -1,11 +1,11 @@
 ARG BUILD_FROM
-FROM $BUILD_FROM
+FROM ${BUILD_FROM}
 
-RUN apk add --no-cache python3 py3-pip
+RUN apk add --no-cache python3 py3-pip py3-aiohttp \
+ && pip install --no-cache-dir --break-system-packages "paho-mqtt>=1.6,<3"
 
-WORKDIR /app
+COPY run.sh /run.sh
 COPY app /app
-COPY run.sh /
 RUN chmod a+x /run.sh
 
-CMD [ "/run.sh" ]
+CMD ["/run.sh"]
