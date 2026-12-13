@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Z2M Debug Studio – Backend.\n\nMQTT → State (Logs, Geräte, Live-LQI, Traffic, Probleme) → WebSocket an die UI.\n"""
+"""Z2M Debug Studio – Backend. MQTT to WebSocket with traffic + problem insights."""
 import asyncio
 import json
 import logging
@@ -40,8 +40,9 @@ PROBLEM_RES = [
     (re.compile(r"0x0000{4,}|unknown device|not found in database", re.I), "GHOST"),
     (re.compile(r"adapter|coordinator|zh:ezsp|zh:zstack|zh:deconz", re.I), "ADAPTER"),
 ]
-IEEE_RE = re.compile(r"\\b(0x[0-9a-fA-F]{16})\\b")
+IEEE_RE = re.compile(r"\b(0x[0-9a-fA-F]{16})\b")
 NAME_HINT_RE = re.compile(r"'([^']{2,40})'|\"([^\"]{2,40})\"")
+
 
 class State:
     def __init__(self):
@@ -58,10 +59,13 @@ class State:
         self.clients = set()
         self.started = time.time()
 
+
 S = State()
+
 
 def now_ms():
     return int(time.time() * 1000)
+
 
 def jload(raw):
     try:
@@ -71,15 +75,18 @@ def jload(raw):
     except Exception:
         return None
 
+
 def push_bridge():
     if OUT:
         OUT.put_nowait({"t": "bridge", "d": S.bridge})
+
 
 def tag_problem(msg):
     for rx, cat in PROBLEM_RES:
         if rx.search(msg or ""):
             return cat
     return None
+
 
 def extract_device_refs(text):
     refs = set()
@@ -88,6 +95,7 @@ def extract_device_refs(text):
     for m in NAME_HINT_RE.finditer(text or ""):
         refs.add((m.group(1) or m.group(2) or "").strip())
     return refs
+
 
 def bump_traffic(key, size=0, payload=None, problem=None):
     if not key:
@@ -104,47 +112,72 @@ def bump_traffic(key, size=0, payload=None, problem=None):
     if problem:
         t["problems"][problem] += 1
 
+
 def traffic_snapshot():
     out = {}
     for k, v in S.traffic.items():
-        out[k] = {"msgs": v["msgs"], "bytes": v["bytes"], "last_ts": v["last_ts"],
-                  "keys": dict(sorted(v["keys"].items(), key=lambda x: -x[1])[:12]),
-                  "problems": dict(v["problems"])}
+        out[k] = {
+            "msgs": v["msgs"],
+            "bytes": v["bytes"],
+            "last_ts": v["last_ts"],
+            "keys": dict(sorted(v["keys"].items(), key=lambda x: -x[1])[:12]),
+            "problems": dict(v["problems"]),
+        }
     return out
+
 
 def slim_map(v):
     nodes = []
     for n in v.get("nodes", []):
-        nodes.append({"ieee": n.get("ieeeAddr"), "name": n.get("friendlyName"), "type": n.get("type"),
-                      "nwk": n.get("networkAddress"), "failed": n.get("failed") or [],
-                      "last": n.get("lastSeen"), "model": (n.get("definition") or {}).get("model")})
+        nodes.append({
+            "ieee": n.get("ieeeAddr"),
+            "name": n.get("friendlyName"),
+            "type": n.get("type"),
+            "nwk": n.get("networkAddress"),
+            "failed": n.get("failed") or [],
+            "last": n.get("lastSeen"),
+            "model": (n.get("definition") or {}).get("model"),
+        })
     links = []
     for l in v.get("links", []):
-        links.append({"s": l.get("sourceIeeeAddr") or (l.get("source") or {}).get("ieeeAddr"),
-                      "t": l.get("targetIeeeAddr") or (l.get("target") or {}).get("ieeeAddr"),
-                      "lqi": l.get("lqi", l.get("linkquality")), "depth": l.get("depth"),
-                      "rel": l.get("relationship"), "routes": len(l.get("routes") or [])})
+        links.append({
+            "s": l.get("sourceIeeeAddr") or (l.get("source") or {}).get("ieeeAddr"),
+            "t": l.get("targetIeeeAddr") or (l.get("target") or {}).get("ieeeAddr"),
+            "lqi": l.get("lqi", l.get("linkquality")),
+            "depth": l.get("depth"),
+            "rel": l.get("relationship"),
+            "routes": len(l.get("routes") or []),
+        })
     return {"ts": now_ms(), "nodes": nodes, "links": links}
+
 
 def handle(topic, raw):
     if not topic.startswith(BASE + "/"):
         return
     rel = topic[len(BASE) + 1:]
     size = len(raw) if raw is not None else 0
+
     if rel == "bridge/logging":
         d = jload(raw)
         if isinstance(d, dict):
             msg = str(d.get("message", ""))
             level = str(d.get("level", "info")).lower()
             problem = tag_problem(msg)
-            e = {"ts": now_ms(), "level": level, "ns": d.get("namespace") or "z2m", "msg": msg,
-                 "problem": problem, "devices": list(extract_device_refs(msg))}
+            e = {
+                "ts": now_ms(),
+                "level": level,
+                "ns": d.get("namespace") or "z2m",
+                "msg": msg,
+                "problem": problem,
+                "devices": list(extract_device_refs(msg)),
+            }
             S.logs.append(e)
             if problem:
                 for ref in e["devices"]:
                     bump_traffic(ref, problem=problem)
             if OUT:
                 OUT.put_nowait({"t": "log", "e": e})
+
     elif rel == "bridge/state":
         d = jload(raw)
         if isinstance(d, dict):
@@ -154,6 +187,7 @@ def handle(topic, raw):
         else:
             S.bridge["state"] = str(raw or "unknown")
         push_bridge()
+
     elif rel == "bridge/info":
         d = jload(raw)
         if isinstance(d, dict):
@@ -161,6 +195,7 @@ def handle(topic, raw):
             S.bridge["coordinator"] = (d.get("coordinator") or {}).get("type")
             S.bridge["log_level"] = ((d.get("config") or {}).get("advanced") or {}).get("log_level")
             push_bridge()
+
     elif rel == "bridge/devices":
         d = jload(raw)
         if isinstance(d, list):
@@ -173,15 +208,25 @@ def handle(topic, raw):
                     continue
                 df = x.get("definition") or {}
                 name = x.get("friendly_name") or ieee
-                devs[ieee] = {"ieee": ieee, "name": name, "type": x.get("type"), "nwk": x.get("network_address"),
-                              "model": df.get("model"), "vendor": df.get("vendor"), "desc": df.get("description"),
-                              "power": x.get("power_source"), "supported": x.get("supported"), "disabled": x.get("disabled"),
-                              "interview": x.get("interview_state") or ("SUCCESSFUL" if x.get("interview_completed") else "PENDING")}
+                devs[ieee] = {
+                    "ieee": ieee,
+                    "name": name,
+                    "type": x.get("type"),
+                    "nwk": x.get("network_address"),
+                    "model": df.get("model"),
+                    "vendor": df.get("vendor"),
+                    "desc": df.get("description"),
+                    "power": x.get("power_source"),
+                    "supported": x.get("supported"),
+                    "disabled": x.get("disabled"),
+                    "interview": x.get("interview_state") or ("SUCCESSFUL" if x.get("interview_completed") else "PENDING"),
+                }
                 S.name_to_ieee[name] = ieee
                 S.ieee_to_name[ieee.lower()] = name
             S.devices = devs
             if OUT:
                 OUT.put_nowait({"t": "devices", "d": devs})
+
     elif rel == "bridge/response/networkmap":
         d = jload(raw)
         S.scan = {"running": False, "since": None}
@@ -199,10 +244,12 @@ def handle(topic, raw):
                 OUT.put_nowait({"t": "toast", "level": "error", "msg": f"Netzwerkkarte fehlgeschlagen: {err}"})
         if OUT:
             OUT.put_nowait({"t": "scan", "d": S.scan})
+
     elif rel.startswith("bridge/"):
         return
+
     elif rel.endswith("/availability"):
-        name = rel[:-len("/availability")]
+        name = rel[: -len("/availability")]
         d = jload(raw)
         if isinstance(d, dict):
             st = d.get("state")
@@ -214,8 +261,10 @@ def handle(topic, raw):
         L["online"] = st == "online"
         S.dirty.add(name)
         bump_traffic(name, size=size)
+
     elif rel.endswith(("/set", "/get")) or "/set/" in rel or "/get/" in rel:
         return
+
     else:
         name = rel.split("/")[0]
         d = jload(raw)
@@ -242,14 +291,21 @@ def handle(topic, raw):
             bump_traffic(name, size=size)
         S.dirty.add(name)
 
+
 def set_mqtt(ok):
     S.bridge["mqtt"] = ok
     push_bridge()
 
+
 async def mqtt_credentials():
     if OPT.get("mqtt_host"):
-        return {"host": OPT["mqtt_host"], "port": int(OPT.get("mqtt_port") or 1883),
-                "username": OPT.get("mqtt_username") or None, "password": OPT.get("mqtt_password") or None, "ssl": False}
+        return {
+            "host": OPT["mqtt_host"],
+            "port": int(OPT.get("mqtt_port") or 1883),
+            "username": OPT.get("mqtt_username") or None,
+            "password": OPT.get("mqtt_password") or None,
+            "ssl": False,
+        }
     token = os.environ.get("SUPERVISOR_TOKEN")
     if not token:
         raise RuntimeError("Kein SUPERVISOR_TOKEN und kein MQTT-Host konfiguriert")
@@ -257,8 +313,14 @@ async def mqtt_credentials():
         async with s.get("http://supervisor/services/mqtt", headers={"Authorization": f"Bearer {token}"}) as r:
             r.raise_for_status()
             d = (await r.json())["data"]
-    return {"host": d["host"], "port": int(d["port"]), "username": d.get("username"),
-            "password": d.get("password"), "ssl": bool(d.get("ssl"))}
+    return {
+        "host": d["host"],
+        "port": int(d["port"]),
+        "username": d.get("username"),
+        "password": d.get("password"),
+        "ssl": bool(d.get("ssl")),
+    }
+
 
 def start_mqtt(loop, c):
     try:
@@ -270,6 +332,7 @@ def start_mqtt(loop, c):
     if c["ssl"]:
         client.tls_set()
         client.tls_insecure_set(True)
+
     def on_connect(cl, userdata, flags, rc, *a):
         failed = rc.is_failure if hasattr(rc, "is_failure") else rc != 0
         if failed:
@@ -278,11 +341,14 @@ def start_mqtt(loop, c):
         log.info("MQTT verbunden, abonniere %s/#", BASE)
         cl.subscribe(f"{BASE}/#")
         loop.call_soon_threadsafe(set_mqtt, True)
+
     def on_disconnect(cl, userdata, *a):
         log.warning("MQTT getrennt")
         loop.call_soon_threadsafe(set_mqtt, False)
+
     def on_message(cl, userdata, msg):
         loop.call_soon_threadsafe(handle, msg.topic, msg.payload)
+
     client.on_connect = on_connect
     client.on_disconnect = on_disconnect
     client.on_message = on_message
@@ -290,6 +356,7 @@ def start_mqtt(loop, c):
     client.connect_async(c["host"], c["port"], keepalive=60)
     client.loop_start()
     return client
+
 
 async def broadcast(msg):
     data = json.dumps(msg, separators=(",", ":"), default=str)
@@ -299,11 +366,13 @@ async def broadcast(msg):
         except Exception:
             S.clients.discard(ws)
 
+
 async def pump():
     while True:
         msg = await OUT.get()
         if S.clients:
             await broadcast(msg)
+
 
 async def flusher():
     tick = 0
@@ -321,6 +390,7 @@ async def flusher():
             OUT.put_nowait({"t": "scan", "d": S.scan})
             OUT.put_nowait({"t": "toast", "level": "error", "msg": "Netzwerkkarte: keine Antwort nach 20 Minuten"})
 
+
 async def mqtt_task():
     global MQTT
     while True:
@@ -334,6 +404,7 @@ async def mqtt_task():
             log.error("MQTT-Setup fehlgeschlagen: %s – Retry in 10s", e)
             await asyncio.sleep(10)
 
+
 @web.middleware
 async def ingress_only(request, handler):
     peer = request.remote
@@ -341,16 +412,25 @@ async def ingress_only(request, handler):
         return web.Response(status=403, text="Nur über Home Assistant Ingress erreichbar")
     return await handler(request)
 
+
 async def index(request):
     return web.FileResponse(STATIC / "index.html")
+
 
 async def ws_handler(request):
     ws = web.WebSocketResponse(heartbeat=30)
     await ws.prepare(request)
     await ws.send_str(json.dumps({
-        "t": "init", "logs": list(S.logs), "devices": S.devices, "live": S.live,
-        "map": S.map, "bridge": S.bridge, "scan": S.scan, "buffer": LOG_BUFFER,
-        "traffic": traffic_snapshot(), "uptime": int(time.time() - S.started),
+        "t": "init",
+        "logs": list(S.logs),
+        "devices": S.devices,
+        "live": S.live,
+        "map": S.map,
+        "bridge": S.bridge,
+        "scan": S.scan,
+        "buffer": LOG_BUFFER,
+        "traffic": traffic_snapshot(),
+        "uptime": int(time.time() - S.started),
     }, separators=(",", ":"), default=str))
     S.clients.add(ws)
     try:
@@ -365,6 +445,7 @@ async def ws_handler(request):
         S.clients.discard(ws)
     return ws
 
+
 async def api_scan(request):
     if not S.bridge["mqtt"] or MQTT is None:
         return web.json_response({"ok": False, "error": "MQTT nicht verbunden"}, status=503)
@@ -375,6 +456,7 @@ async def api_scan(request):
     OUT.put_nowait({"t": "scan", "d": S.scan})
     return web.json_response({"ok": True})
 
+
 async def api_loglevel(request):
     body = await request.json()
     lvl = body.get("level")
@@ -382,11 +464,16 @@ async def api_loglevel(request):
         return web.json_response({"ok": False, "error": "Ungültiges Log-Level"}, status=400)
     if not S.bridge["mqtt"] or MQTT is None:
         return web.json_response({"ok": False, "error": "MQTT nicht verbunden"}, status=503)
-    MQTT.publish(f"{BASE}/bridge/request/options", json.dumps({"options": {"advanced": {"log_level": lvl}}))
+    MQTT.publish(
+        f"{BASE}/bridge/request/options",
+        json.dumps({"options": {"advanced": {"log_level": lvl}}}),
+    )
     return web.json_response({"ok": True})
+
 
 async def api_traffic(request):
     return web.json_response({"ok": True, "traffic": traffic_snapshot(), "uptime": int(time.time() - S.started)})
+
 
 async def on_startup(app):
     global OUT
@@ -396,7 +483,12 @@ async def on_startup(app):
             S.map = json.loads(MAP_FILE.read_text())
         except Exception:
             pass
-    app["tasks"] = [asyncio.create_task(pump()), asyncio.create_task(flusher()), asyncio.create_task(mqtt_task())]
+    app["tasks"] = [
+        asyncio.create_task(pump()),
+        asyncio.create_task(flusher()),
+        asyncio.create_task(mqtt_task()),
+    ]
+
 
 async def on_cleanup(app):
     for t in app.get("tasks", []):
@@ -404,6 +496,7 @@ async def on_cleanup(app):
     if MQTT:
         MQTT.loop_stop()
         MQTT.disconnect()
+
 
 def make_app():
     app = web.Application(middlewares=[ingress_only])
@@ -416,6 +509,7 @@ def make_app():
     app.on_startup.append(on_startup)
     app.on_cleanup.append(on_cleanup)
     return app
+
 
 if __name__ == "__main__":
     log.info("Basis-Topic: %s, Log-Puffer: %d", BASE, LOG_BUFFER)
