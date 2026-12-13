@@ -118,12 +118,13 @@ const PROBLEM_PATTERNS = [
   { re: /MAC_NO_ACK|no ack|NoACK|NO_ACK|NWK_NO_ROUTE/i, cat: 'MAC_NO_ACK', label: 'Keine Funkbestätigung', hint: 'Keine Bestätigung vom Zielgerät. Reichweite, Störungen, Batterie und Mesh-Router prüfen.' },
   { re: /CHANNEL_ACCESS_FAILURE|channel access failure|MAC channel access|CCA failure/i, cat: 'CHANNEL_ACCESS', label: 'Funkkanal belegt', hint: 'Der Funkkanal ist gestört oder belegt. WLAN-Kanalabstand und Zigbee-Kanal prüfen.' },
   { re: /delivery failed|Failed to deliver|APS.*fail|Transmission failure| transmit.*fail/i, cat: 'DELIVERY', label: 'Zustellung fehlgeschlagen', hint: 'Nachricht konnte nicht zugestellt werden. Zielgerät, Route und Signalqualität prüfen.' },
-  { re: /routing|route error|NWK.*route|No route|route discovery|many-to-one/i, cat: 'ROUTING', label: 'Routing-Fehler', hint: 'Der Mesh-Pfad ist fehlerhaft oder nicht verfügbar.' },
+  { re: /ROUTE_ERROR_ADDRESS_CONFLICT|address.?conflict/i, cat: 'ADDRESS_CONFLICT', label: 'Zigbee-Adresskonflikt', hint: 'Der Coordinator meldet einen Konflikt bei einer Zigbee-Netzwerkadresse. Das ist ein Hinweis auf ein Routing-/Adressproblem, aber kein sicherer Beweis für zwei physisch doppelte Geräte.' },
+  { re: /ROUTE_ERROR_[A-Z_]+|routing|route[_ ]error|NWK.*route|No route|route discovery|many-to-one/i, cat: 'ROUTING', label: 'Routing-Fehler', hint: 'Der Mesh-Pfad ist fehlgeschlagen oder nicht verfügbar. Router, Funkqualität und wiederholte Routenfehler prüfen.' },
   { re: /timeout|timed out|request.*timed out| watchdog/i, cat: 'TIMEOUT', label: 'Timeout', hint: 'Eine erwartete Antwort blieb aus. Funkverbindung, Router und Auslastung prüfen.' },
   { re: /interview|Interview failed|Failed to interview|configure.*reporting|bind.*failed/i, cat: 'INTERVIEW', label: 'Interview / Gerätekonfiguration', hint: 'Interview, Bind oder Reporting-Konfiguration ist fehlgeschlagen.' },
   { re: /MQTT|mqtt.*error|MQTT publish|not connected to mqtt/i, cat: 'MQTT', label: 'MQTT-Verbindung', hint: 'Broker-Verbindung, Zugangsdaten, Basis-Topic und Publish-Fehler prüfen.' },
   { re: /0x0000{4,}|unknown device|not found in database|device.*not.*interviewed/i, cat: 'GHOST', label: 'Unbekanntes / nicht registriertes Gerät', hint: 'Geräteadresse ist nicht sauber in der Zigbee-Geräteliste zugeordnet.' },
-  { re: /adapter|coordinator|zh:ezsp|zh:zstack|zh:deconz|ember|ezsp|znp/i, cat: 'ADAPTER', label: 'Adapter / Coordinator', hint: 'Coordinator, Firmware, USB-Verbindung und Stromversorgung prüfen.' },
+  { re: /adapter|coordinator|serial.?port|ASH.*(error|fail)|NCP.*(error|fail)|failed to start.*adapter|adapter.*(error|fail|disconnect)/i, cat: 'ADAPTER', label: 'Adapter / Coordinator', hint: 'Coordinator, Firmware, USB-Verbindung und Stromversorgung prüfen.' },
   { re: /serial port|cannot open.*port|failed to open.*port|permission denied|ENOENT|EACCES/i, cat: 'SERIAL', label: 'Serieller Port / USB', hint: 'Seriellen Port, Gerätepfad und Zugriffsrechte prüfen.' },
   { re: /database.*(locked|malformed|corrupt)|sqlite|database.*error|failed to.*database/i, cat: 'DATABASE', label: 'Datenbankfehler', hint: 'Zigbee2MQTT-Datenbank oder Dateisystem prüfen und vor Änderungen sichern.' },
   { re: /configuration.*(invalid|error)|validation error|invalid.*config|yaml|schema/i, cat: 'CONFIG', label: 'Konfigurationsfehler', hint: 'Zigbee2MQTT-Konfiguration und Schema-validierung prüfen.' },
@@ -217,8 +218,7 @@ $('#cats')?.addEventListener('click', event => {
   if ($('#fCat')) $('#fCat').value = category;
   if ($('#fQ')) $('#fQ').value = '';
   if ($('#fGroup')) $('#fGroup').checked = false;
-  S.filter.group = false;
-  $$('.tabbtn').forEach(b => b.classList.toggle('on', b.dataset.tab === 'log'));
+  S.filter.group = false;  $$('.tabbtn').forEach(b => b.classList.toggle('on', b.dataset.tab === 'log'));
   $$('.tab').forEach(t => t.classList.toggle('on', t.id === 'tab-log'));
   S.tab = 'log';
   S.dirty = true;
@@ -437,8 +437,7 @@ function buildMapPositions(nodes, links) {
     }
   }
   const root = nodes.find(n => String(n.type || '').toLowerCase().includes('coordinator')) || nodes[0];
-  const rootId = String(root.ieee);
-  const depth = new Map([[rootId,0]]);
+  const rootId = String(root.ieee);  const depth = new Map([[rootId,0]]);
   const parent = new Map();
   const parentLink = new Map();
   const queue = [rootId];
@@ -657,8 +656,7 @@ function logEmptyMessage() {
 }
 
 function renderDiagnostics() {
-  const card = $('#diagCard');
-  if (!card) return;
+  const card = $('#diagCard');  if (!card) return;
   const d = S.diagnostics || {};
   const status = $('#diagConnection'), info = $('#diagInfo'), hint = $('#diagHint');
   if (status) {
