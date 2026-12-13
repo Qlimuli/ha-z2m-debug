@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.9
+- Zigbee Ember Route-Fehler mit Unterstrich werden zuverlässig erkannt und als Routing-Probleme klassifiziert.
+- `ROUTE_ERROR_ADDRESS_CONFLICT` erhält eine eigene Kategorie mit erklärendem Hinweis.
+- Ember/EZSP-Namespace allein löst keine falsche Adapter-Fehlerklassifizierung mehr aus.
+
 ## 0.1.8
 - Fehler beim Öffnen der Log-Kategorien behoben: Die Tab-Umschaltung verwendete einen Einzel-Element-Selektor statt einer Elementliste und brach deshalb beim Antippen ab.
 
