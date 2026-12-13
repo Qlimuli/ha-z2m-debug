@@ -310,37 +310,74 @@ function renderAll() {
 function renderConflictAnalysis() {
   const box = $('#conflictAnalysis');
   if (!box) return;
-  const events = S.logs.filter(l => /ROUTE_ERROR_ADDRESS_CONFLICT|address.?conflict/i.test(String(l.msg || l.message || '')));
+  const isConflict = line => /ROUTE_ERROR_ADDRESS_CONFLICT|address.?conflict/i.test(String(line.msg || line.message || ''));
+  const events = S.logs.filter(isConflict).sort((a,b) => a.ts - b.ts);
   if (!events.length) {
     box.innerHTML = '<p class="empty">Im aktuellen Log-Puffer wurden keine Zigbee-Adresskonflikte erkannt.</p>';
     return;
   }
-  const sorted = [...events].sort((a,b) => a.ts - b.ts);
-  const latest = sorted[sorted.length - 1];
-  const first = sorted[0];
+
+  const latest = events[events.length - 1];
+  const first = events[0];
   const last24 = events.filter(e => latest.ts - e.ts <= 24 * 60 * 60 * 1000).length;
   const minutes = Math.max(0, Math.round((latest.ts - first.ts) / 60000));
-  const addressMatches = [...new Set(events.flatMap(e => (String(e.msg || e.message || '').match(/for\\s+["']?((?:0x)?[0-9a-f]{1,4})["']?/ig) || [])))];
+
+  // Nur konkrete Zigbee-Topologie-/Identitätsereignisse werten. Normale
+  // Status-, Sensor-, MQTT- und beliebige Logzeilen sind keine Kandidatenbelege.
+  const evidenceRules = [
+    { type: 'NWK-/Adressänderung', score: 6, re: /(?:network|nwk)[ _-]?(?:network[ _-]?)?address.{0,50}(?:change|changed|new|update)|(?:change|changed|updated).{0,50}(?:network|nwk)[ _-]?address|networkAddress/i },
+    { type: 'Gerät meldet sich an (Announce)', score: 4, re: /device.{0,50}(?:announce|announced)|(?:announce|announced).{0,50}device|re-?join|joined.{0,40}(?:network|zigbee)|(?:network|zigbee).{0,40}joined/i },
+    { type: 'Gerät verlässt das Netzwerk', score: 2, re: /device.{0,50}(?:left|leave|removed)|(?:left|leave|removed).{0,50}network/i }
+  ];
   const candidates = new Map();
-  for (const event of events) {
-    for (const nearby of S.logs) {
-      if (nearby === event || Math.abs((nearby.ts || 0) - (event.ts || 0)) > 120000) continue;
-      for (const name of problemDeviceNames(nearby)) {
-        const entry = candidates.get(name) || { count: 0, last: 0, samples: [] };
-        entry.count++;
-        entry.last = Math.max(entry.last, nearby.ts || 0);
-        if (entry.samples.length < 3) entry.samples.push(nearby.msg || nearby.message || '');
-        candidates.set(name, entry);
+  const WINDOW_MS = 20000;
+
+  for (const conflict of events) {
+    for (const line of S.logs) {
+      if (line === conflict || Math.abs((line.ts || 0) - (conflict.ts || 0)) > WINDOW_MS) continue;
+      const msg = String(line.msg || line.message || '');
+      const evidence = evidenceRules.find(rule => rule.re.test(msg));
+      if (!evidence) continue;
+
+      // Nur explizit referenzierte bekannte Geräte übernehmen, keine
+      // Schlussfolgerung aus bloßer zeitlicher Nähe oder MQTT-Aktivität.
+      const names = problemDeviceNames(line);
+      for (const name of names) {
+        const d = Object.values(S.devices || {}).find(x => x.name === name);
+        const key = d?.ieee || name;
+        const entry = candidates.get(key) || {
+          name, device: d, score: 0, hits: 0, conflicts: new Set(),
+          types: new Set(), samples: [], last: 0
+        };
+        entry.score += evidence.score;
+        entry.hits++;
+        entry.conflicts.add(conflict.ts);
+        entry.types.add(evidence.type);
+        entry.last = Math.max(entry.last, line.ts || 0);
+        const sample = msg.slice(0, 220);
+        if (entry.samples.length < 3 && !entry.samples.includes(sample)) entry.samples.push(sample);
+        candidates.set(key, entry);
       }
     }
   }
-  const ranked = [...candidates.entries()].sort((a,b) => b[1].count - a[1].count).slice(0,6);
+
+  const ranked = [...candidates.values()]
+    .sort((a,b) => b.score - a.score || b.conflicts.size - a.conflicts.size || b.last - a.last)
+    .slice(0,5);
   const candidateHtml = ranked.length
-    ? '<div class="conflict-candidates"><h3>Zeitlich auffällige Geräte <small>keine bestätigten Verursacher</small></h3>' + ranked.map(([name,data]) => {
-        const d = Object.values(S.devices || {}).find(x => x.name === name);
-        return '<div class="conflict-candidate"><strong>' + esc(name) + '</strong><span>' + data.count + ' passende Log-Ereignisse</span><small>' + esc([d?.model, d?.ieee, d?.nwk != null ? 'NWK ' + d.nwk : ''].filter(Boolean).join(' · ') || 'Gerätedaten nicht vollständig') + '</small></div>';
+    ? '<div class="conflict-candidates"><h3>Geräte mit konkreten Begleitereignissen <small>Hinweise, kein Schuldnachweis</small></h3>' +
+      '<p class="muted">Berücksichtigt werden nur explizite Gerätebezüge zu Netzwerkadressänderungen, Announcements oder Netzwerk-Abmeldungen innerhalb von ±20 Sekunden. Allgemeine Logaktivität wird nicht gezählt.</p>' +
+      ranked.map(data => {
+        const d = data.device;
+        return '<div class="conflict-candidate"><strong>' + esc(data.name) + '</strong>' +
+          '<span>' + data.conflicts.size + ' Konflikt-Zeitfenster · ' + data.hits + ' konkrete Ereignisse</span>' +
+          '<small>' + esc([...data.types].join(' · ')) + '</small>' +
+          '<small>' + esc([d?.model, d?.ieee, d?.nwk != null ? 'NWK ' + d.nwk : ''].filter(Boolean).join(' · ') || 'Gerätedaten nicht vollständig') + '</small>' +
+          (data.samples.length ? '<details><summary>Log-Belege anzeigen</summary>' + data.samples.map(s => '<p><code>' + esc(s) + '</code></p>').join('') + '</details>' : '') +
+          '</div>';
       }).join('') + '</div>'
-    : '<p class="empty">Keine Geräte lassen sich aus den zeitnahen Logmeldungen zuordnen. Die gezeigten Coordinator-Meldungen enthalten selbst keine IEEE-Adresse und keinen Gerätenamen.</p>';
+    : '<div class="conflict-candidates"><h3>Kein Gerät belastbar zuordenbar</h3><p>Im Umfeld der Konfliktmeldungen wurden keine expliziten Geräte-Announcements, Netzwerkadressänderungen oder Abmeldungen mit bekannter Geräteidentität gefunden. Deshalb werden keine Geräte als Kandidaten angezeigt. Das ist zuverlässiger als eine Rangliste aus beliebigen Logzeilen.</p></div>';
+
   box.innerHTML = `
     <div class="conflict-summary">
       <div class="conflict-stat"><b>${events.length}</b><span>Konfliktmeldungen im Puffer</span></div>
@@ -350,17 +387,17 @@ function renderConflictAnalysis() {
     </div>
     <div class="conflict-explain">
       <strong>Was bedeutet „ROUTE_ERROR_ADDRESS_CONFLICT for "0"“?</strong>
-      <p>Der Ember-Coordinator meldet einen Zigbee-Netzwerk-/Routing-Adresskonflikt. Die Adresse <code>0x0000</code> ist die reservierte Netzwerkadresse des Coordinators. Das benennt nicht das verursachende Endgerät und beweist auch nicht, dass zwei Geräte dieselbe Adresse haben.</p>
-      <p><strong>Aktuelle Diagnose:</strong> ${ranked.length ? 'Es gibt Geräte mit zeitlich passenden Logereignissen. Sie sind nur Prüfkandidaten, kein Schuldnachweis.' : 'Mit den vorliegenden Meldungen ist kein verursachendes Gerät identifizierbar.'}</p>
+      <p>Der Ember-Coordinator meldet einen Zigbee-Adresskonflikt im Routing. „0“ steht hier für die Coordinator-Netzwerkadresse 0x0000. Die Meldung identifiziert kein verursachendes Endgerät und beweist allein keine doppelt vergebene Adresse.</p>
+      <p><strong>Bewertung:</strong> ${ranked.length ? 'Es gibt konkrete, zeitnahe Netzwerkereignisse zu den unten genannten Geräten. Sie sind Untersuchungsansätze, keine bestätigten Verursacher.' : 'Die vorhandenen Logs reichen nicht aus, um ein Gerät seriös zuzuordnen.'}</p>
     </div>
     ${candidateHtml}
     <div class="conflict-next">
-      <strong>So gehst du vor</strong>
+      <strong>Empfohlene nächste Schritte</strong>
       <ol>
-        <li>Prüfe, ob die Meldungen weiter in Serie auftreten oder nur vereinzelt kommen.</li>
-        <li>Stelle Zigbee2MQTT vorübergehend auf <b>debug</b>, warte auf einen neuen Konflikt und exportiere danach das Log. So können unmittelbar vorausgehende Geräte-/Routingereignisse sichtbar werden.</li>
-        <li>Vergleiche die Geräte mit den zeitnahen Ereignissen und prüfe in der Netzwerkkarte, ob sie offline gehen, häufig neu beitreten oder auffällig schlechte Verbindungen haben.</li>
-        <li>Geräte nicht vorschnell löschen oder neu anlernen. Erst einen konkreten Kandidaten anhand zusätzlicher Meldungen bestätigen.</li>
+        <li>Prüfe, ob die Konflikte weiter gehäuft auftreten. Einzelne Meldungen ohne weitere Auffälligkeiten sind noch kein Grund, Geräte zurückzusetzen.</li>
+        <li>Wenn es erneut auftritt: Zigbee2MQTT vorübergehend auf <b>debug</b> stellen und den Log-Puffer direkt danach exportieren.</li>
+        <li>Im Export nach den vollständigen Zeilen zu <code>ADDRESS_CONFLICT</code>, <code>announce</code>, <code>rejoin</code>, <code>network address</code> und <code>device left</code> suchen. Wichtig sind IEEE-Adresse und NWK-Adresse derselben Geräte.</li>
+        <li>Erst wenn sich für dasselbe Gerät wiederholt eine widersprüchliche NWK-Zuordnung oder ein zeitgleicher Rejoin nachweisen lässt, gezielt dieses Gerät untersuchen. Nicht vorschnell Geräte löschen oder neu anlernen.</li>
       </ol>
       <button type="button" class="primary" id="conflictShowLogs">Konfliktmeldungen im Log anzeigen</button>
     </div>`;
@@ -372,8 +409,8 @@ function renderConflictAnalysis() {
     if ($('#fQ')) $('#fQ').value = '';
     if ($('#fGroup')) $('#fGroup').checked = false;
     S.filter.group = false;
-    $('.tabbtn').forEach(b => b.classList.toggle('on', b.dataset.tab === 'log'));
-    $('.tab').forEach(t => t.classList.toggle('on', t.id === 'tab-log'));
+    $$('.tabbtn').forEach(b => b.classList.toggle('on', b.dataset.tab === 'log'));
+    $$('.tab').forEach(b => b.classList.toggle('on', b.id === 'tab-log'));
     S.tab = 'log';
     S.dirty = true;
   });
