@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.4
+- Traffic zählt Gerätemeldungen nur einmal; IEEE-Aliase werden nicht mehr als zweite Kopie des gleichen Pakets gespeichert.
+- Diagnosehinweis verwendet das tatsächlich konfigurierte MQTT-Basis-Topic.
+- „Einpassen“ skaliert auch sehr große Zigbee-Netze vollständig; Browser-Zoom bleibt für Barrierefreiheit verfügbar.
+
 ## 0.1.3
 - Gerätelisten und Problemübersichten zeigen lesbare Zigbee2MQTT-Namen statt IEEE-Adressen, soweit das Gerät bekannt ist.
 - Netzwerkkarte mit Zoom, Verschieben per Maus/Touch, Zwei-Finger-Zoom, Einpassen und Gerätesuche.

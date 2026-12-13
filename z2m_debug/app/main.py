@@ -301,9 +301,6 @@ def handle(topic, raw):
             except Exception:
                 L["last_payload"] = None
             bump_traffic(name, size=size, payload=sample)
-            ieee = S.name_to_ieee.get(name)
-            if ieee:
-                bump_traffic(ieee, size=size, payload=sample)
         else:
             bump_traffic(name, size=size)
         S.dirty.add(name)
@@ -322,6 +319,7 @@ def set_mqtt_subscribed(ok):
 
 def diagnostics_snapshot():
     return {
+        "base_topic": BASE,
         "mqtt_connected": bool(S.bridge.get("mqtt")),
         "mqtt_subscribed": S.mqtt_subscribed,
         "mqtt_received": S.mqtt_received,

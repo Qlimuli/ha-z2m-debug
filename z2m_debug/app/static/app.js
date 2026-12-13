@@ -488,7 +488,7 @@ function fitMap() {
   try { box = vp.getBBox(); } catch (_) { return; }
   if (!box || !box.width || !box.height) return;
   const width = 1600, height = 1200, padding = 90;
-  const scale = Math.max(0.18, Math.min(4, Math.min((width - padding * 2) / box.width, (height - padding * 2) / box.height)));
+  const scale = Math.max(0.035, Math.min(4, Math.min((width - padding * 2) / box.width, (height - padding * 2) / box.height)));
   S.mapView.k = scale;
   S.mapView.x = (width - box.width * scale) / 2 - box.x * scale;
   S.mapView.y = (height - box.height * scale) / 2 - box.y * scale;
@@ -607,7 +607,7 @@ function logEmptyMessage() {
   const d = S.diagnostics || {};
   if (!d.mqtt_connected || !d.mqtt_subscribed) return 'Warte auf MQTT-Verbindung bzw. bestätigtes Topic-Abonnement …';
   if (!d.mqtt_received) return 'MQTT ist verbunden, aber es kommen noch keine Nachrichten an. MQTT-Broker und Zigbee2MQTT-Basis-Topic prüfen.';
-  if (!d.log_topic_messages) return 'MQTT-Nachrichten kommen an, aber noch keine Meldung auf ' + 'zigbee2mqtt/bridge/logging' + '. Prüfe das Basis-Topic in den Add-on-Einstellungen.';
+  if (!d.log_topic_messages) return 'MQTT-Nachrichten kommen an, aber noch keine Meldung auf ' + (d.base_topic || 'zigbee2mqtt') + '/bridge/logging. Prüfe das Basis-Topic in den Add-on-Einstellungen.';
   if (!d.log_events) return 'Das Logging-Topic wurde empfangen, aber es enthält keine auswertbaren JSON-Logeinträge.';
   return 'Keine sichtbaren Zeilen. Filter prüfen oder den Log-Puffer erneut füllen lassen.';
 }
