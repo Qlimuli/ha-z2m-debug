@@ -218,8 +218,8 @@ $('#cats')?.addEventListener('click', event => {
   if ($('#fQ')) $('#fQ').value = '';
   if ($('#fGroup')) $('#fGroup').checked = false;
   S.filter.group = false;
-  $('.tabbtn').forEach(b => b.classList.toggle('on', b.dataset.tab === 'log'));
-  $('.tab').forEach(t => t.classList.toggle('on', t.id === 'tab-log'));
+  $$('.tabbtn').forEach(b => b.classList.toggle('on', b.dataset.tab === 'log'));
+  $$('.tab').forEach(t => t.classList.toggle('on', t.id === 'tab-log'));
   S.tab = 'log';
   S.dirty = true;
 });

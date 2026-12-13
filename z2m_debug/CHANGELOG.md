@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.8
+- Fehler beim Öffnen der Log-Kategorien behoben: Die Tab-Umschaltung verwendete einen Einzel-Element-Selektor statt einer Elementliste und brach deshalb beim Antippen ab.
+
+
 ## 0.1.7
 - Log-Puffer standardmäßig auf bis zu 50.000 Live-Meldungen erweitert.
 - Problemklassifizierung um Funk-, Routing-, Adapter-, USB-, Datenbank-, Konfigurations-, Pairing-, OTA-, Authentifizierungs- und Verfügbarkeitsfehler erweitert.
