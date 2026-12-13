@@ -22,7 +22,11 @@ automatisch vom Supervisor.
 | Geräte | Sortierbare Tabelle mit LQI, Status, zuletzt gesehen und Meldungen |
 | Log importieren | Z2M-Logdatei hineinziehen oder einfügen – gleiche Analyse wie live |
 
-### Adresskonflikt-Analyse\n\nDie Analyse zählt `ROUTE_ERROR_ADDRESS_CONFLICT`-Meldungen, zeigt den Zeitraum und sucht nach Geräten, zu denen im Umfeld von zwei Minuten weitere Logereignisse vorliegen. Diese Geräte werden ausdrücklich nur als Prüfkandidaten angezeigt. Die Meldung `for "0"` benennt kein Gerät: `0x0000` ist die Coordinator-Netzwerkadresse. Ohne zusätzliche zeitnahe Logs lässt sich der Verursacher nicht zuverlässig bestimmen.\n\n### Erkannte Problemarten
+### Adresskonflikt-Analyse
+
+Die Analyse zählt `ROUTE_ERROR_ADDRESS_CONFLICT`-Meldungen und sucht nur im Zeitfenster von ±20 Sekunden nach expliziten Geräteereignissen: Netzwerkadressänderungen, Announcements/Rejoins und Netzwerk-Abmeldungen. Beliebige Logaktivität, MQTT-Telegramme und häufig sendende Geräte werden nicht als Beleg gewertet. Angezeigte Geräte bleiben Hinweise, keine bestätigten Verursacher. Die Meldung `for "0"` benennt kein Gerät: `0x0000` ist die Coordinator-Netzwerkadresse. Wenn kein konkretes Begleitereignis mit Geräteidentität vorliegt, zeigt die Analyse bewusst keine Kandidaten an.
+
+### Erkannte Problemarten
 
 Routing-Fehler, fehlende Bestätigung (`MAC_NO_ACK`), Funkkanal belegt (`CHANNEL_ACCESS_FAILURE`), Zustellung fehlgeschlagen,
 Timeouts, Adapter-/Coordinator-Meldungen, Interview-/Konfigurationsfehler, MQTT-Probleme und Geisterknoten.
