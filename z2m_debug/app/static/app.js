@@ -13,6 +13,9 @@ const S = {
   traffic: {},
   diagnostics: {},
   map: null,
+  mapView: { x: 0, y: 0, k: 1, fitted: false },
+  mapPositions: {},
+  mapSearch: '',
   bridge: { state: 'unknown', mqtt: false },
   scan: { running: false },
   filter: { levels: new Set(['error', 'warning', 'info', 'debug']), cat: '', q: '', group: true },
@@ -132,10 +135,34 @@ function categorize(line) {
   return null;
 }
 
+function deviceName(identifier) {
+  const value = String(identifier || '').trim();
+  if (!value) return 'Nicht zugeordnet';
+  const lower = value.toLowerCase();
+  const match = Object.values(S.devices || {}).find(d =>
+    String(d.ieee || '').toLowerCase() === lower ||
+    String(d.name || '').toLowerCase() === lower
+  );
+  if (match && match.name) return match.name;
+  const liveName = Object.keys(S.live || {}).find(name => name.toLowerCase() === lower);
+  if (liveName) return liveName;
+  if (/^0x[0-9a-f]{16}$/i.test(value)) return 'Unbekanntes Gerät · ' + value.slice(-6);
+  return value;
+}
+
+function problemDeviceNames(line) {
+  const msg = String(line.msg || line.message || '');
+  const refs = Array.isArray(line.devices) ? line.devices.slice() : [];
+  const ieee = msg.match(/\b0x[0-9a-fA-F]{16}\b/g) || [];
+  refs.push(...ieee);
+  for (const d of Object.values(S.devices || {})) {
+    if (d.name && msg.toLowerCase().includes(String(d.name).toLowerCase())) refs.push(d.name);
+  }
+  return [...new Set(refs.map(deviceName).filter(Boolean))];
+}
+
 function extractDevice(line) {
-  const msg = line.msg || line.message || '';
-  const m = msg.match(/\b(0x[0-9a-fA-F]{16})\b/) || msg.match(/\b([\w.-]{3,})\b/);
-  return m ? m[1] : null;
+  return problemDeviceNames(line)[0] || null;
 }
 
 // Tabs
@@ -281,12 +308,12 @@ function renderOverview() {
   if (topdev) {
     const counts = {};
     for (const l of problems) {
-      const d = extractDevice(l);
-      if (d) counts[d] = (counts[d] || 0) + 1;
+      const devices = problemDeviceNames(l);
+      for (const d of devices) counts[d] = (counts[d] || 0) + 1;
     }
     const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 12);
     topdev.innerHTML = sorted.length
-      ? `<table><thead><tr><th>Gerät / IEEE</th><th>Meldungen</th></tr></thead><tbody>${sorted.map(([n, c]) => `<tr><td class="dev">${esc(n)}</td><td><b>${c}</b></td></tr>`).join('')}</tbody></table>`
+      ? `<div class="problem-device-list">${sorted.map(([n, c]) => `<div class="problem-device"><strong>${esc(n)}</strong><span>${c} Meldungen</span></div>`).join('')}</div>`
       : '<p class="empty">Keine gerätebezogenen Probleme</p>';
   }
   const cats = $('#cats');
@@ -351,20 +378,122 @@ function renderLog() {
 }
 
 function renderDevices() {
-  const q = ($('#dQ')?.value || '').toLowerCase();
-  let list = Object.values(S.devices);
-  if (q) list = list.filter(d => ((d.name || '') + (d.ieee || '') + (d.model || '')).toLowerCase().includes(q));
+  const q = ($('#dQ')?.value || '').trim().toLowerCase();
+  let list = Object.values(S.devices || {});
+  if (q) list = list.filter(d => ((d.name || '') + ' ' + (d.ieee || '') + ' ' + (d.model || '')).toLowerCase().includes(q));
   list.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
   const tbody = $('#dtable');
-  if (!tbody) return;
-  tbody.innerHTML = `<thead><tr><th>Name</th><th>IEEE</th><th>LQI</th><th>Typ</th><th>Online</th><th>Modell</th></tr></thead><tbody>${list.map(d => {
-    const live = S.live[d.name] || {};
+  const cards = $('#deviceCards');
+  if (tbody) tbody.innerHTML = '<thead><tr><th>Name</th><th>IEEE</th><th>LQI</th><th>Typ</th><th>Status</th><th>Modell</th></tr></thead><tbody>' + list.map(d => {
+    const live = S.live[d.name] || S.live[d.ieee] || {};
     const lqi = live.lqi ?? '–';
-    const online = live.online === false ? 'offline' : (live.online ? 'online' : '–');
-    return `<tr><td class="dev">${esc(d.name || '')}</td><td>${esc(d.ieee || '')}</td><td>${lqi}</td><td>${esc(d.type || '')}</td><td>${online}</td><td>${esc(d.model || '')}</td></tr>`;
-  }).join('')}</tbody>`;
+    const online = live.online === false ? 'Offline' : (live.online ? 'Online' : (d.disabled ? 'Deaktiviert' : '–'));
+    return '<tr><td class="dev">' + esc(d.name || 'Unbenannt') + '</td><td><code>' + esc(d.ieee || '') + '</code></td><td>' + lqi + '</td><td>' + esc(d.type || '') + '</td><td><span class="status-pill ' + (online === 'Online' ? 'is-online' : online === 'Offline' ? 'is-offline' : '') + '">' + online + '</span></td><td>' + esc(d.model || '–') + '</td></tr>';
+  }).join('') + '</tbody>';
+  if (cards) cards.innerHTML = list.map(d => {
+    const live = S.live[d.name] || S.live[d.ieee] || {};
+    const online = live.online === false ? 'Offline' : (live.online ? 'Online' : (d.disabled ? 'Deaktiviert' : 'Status unbekannt'));
+    const statusClass = online === 'Online' ? 'is-online' : online === 'Offline' ? 'is-offline' : '';
+    return '<article class="device-card"><div class="device-card-head"><strong>' + esc(d.name || 'Unbenanntes Gerät') + '</strong><span class="status-pill ' + statusClass + '">' + online + '</span></div><div class="device-card-grid"><div><span>Typ</span><b>' + esc(d.type || '–') + '</b></div><div><span>Signal (LQI)</span><b>' + (live.lqi ?? '–') + '</b></div><div><span>Modell</span><b>' + esc(d.model || '–') + '</b></div></div><div class="device-card-ieee"><span>IEEE</span><code>' + esc(d.ieee || '') + '</code></div></article>';
+  }).join('') || '<p class="empty">Keine Geräte gefunden.</p>';
   const info = $('#dInfo');
-  if (info) info.textContent = `${list.length} Geräte`;
+  if (info) info.textContent = list.length + ' Geräte';
+}
+
+function buildMapPositions(nodes, links) {
+  const byId = new Map(nodes.map(n => [String(n.ieee), n]));
+  const adjacency = new Map(nodes.map(n => [String(n.ieee), new Set()]));
+  for (const link of links) {
+    const a = String(link.s || '');
+    const b = String(link.t || '');
+    if (adjacency.has(a) && adjacency.has(b)) {
+      adjacency.get(a).add(b);
+      adjacency.get(b).add(a);
+    }
+  }
+  const root = nodes.find(n => String(n.type || '').toLowerCase().includes('coordinator')) || nodes[0];
+  const distance = new Map([[String(root.ieee), 0]]);
+  const queue = [String(root.ieee)];
+  while (queue.length) {
+    const id = queue.shift();
+    for (const next of adjacency.get(id) || []) {
+      if (!distance.has(next)) {
+        distance.set(next, distance.get(id) + 1);
+        queue.push(next);
+      }
+    }
+  }
+  const maxDepth = Math.max(1, ...distance.values());
+  const groups = new Map();
+  for (const node of nodes) {
+    const id = String(node.ieee);
+    const depth = distance.has(id) ? distance.get(id) : maxDepth + 1;
+    if (!groups.has(depth)) groups.set(depth, []);
+    groups.get(depth).push(node);
+  }
+  const positions = {};
+  const cx = 800, cy = 600;
+  for (const [depth, group] of [...groups.entries()].sort((a,b) => a[0]-b[0])) {
+    if (depth === 0) {
+      positions[String(group[0].ieee)] = { x: cx, y: cy, node: group[0] };
+      continue;
+    }
+    const radius = Math.max(depth * 170, (group.length * 82) / (Math.PI * 2));
+    group.forEach((node, i) => {
+      const angle = (i / Math.max(group.length, 1)) * Math.PI * 2 - Math.PI / 2;
+      positions[String(node.ieee)] = {
+        x: cx + Math.cos(angle) * radius,
+        y: cy + Math.sin(angle) * radius,
+        node
+      };
+    });
+  }
+  return positions;
+}
+
+function applyMapTransform() {
+  const vp = $('#vp');
+  if (!vp) return;
+  const v = S.mapView;
+  vp.setAttribute('transform', 'translate(' + v.x + ' ' + v.y + ') scale(' + v.k + ')');
+  const zoom = $('#zoomLevel');
+  if (zoom) zoom.textContent = Math.round(v.k * 100) + '%';
+}
+
+function svgPoint(clientX, clientY) {
+  const svg = $('#mapSvg');
+  if (!svg || !svg.createSVGPoint) return { x: 800, y: 600 };
+  const p = svg.createSVGPoint();
+  p.x = clientX; p.y = clientY;
+  const matrix = svg.getScreenCTM();
+  return matrix ? p.matrixTransform(matrix.inverse()) : { x: 800, y: 600 };
+}
+
+function zoomMapAt(point, factor) {
+  const v = S.mapView;
+  const next = Math.max(0.18, Math.min(7, v.k * factor));
+  const worldX = (point.x - v.x) / v.k;
+  const worldY = (point.y - v.y) / v.k;
+  v.x = point.x - worldX * next;
+  v.y = point.y - worldY * next;
+  v.k = next;
+  v.fitted = true;
+  applyMapTransform();
+}
+
+function fitMap() {
+  const vp = $('#vp');
+  if (!vp || !vp.children.length) return;
+  let box;
+  try { box = vp.getBBox(); } catch (_) { return; }
+  if (!box || !box.width || !box.height) return;
+  const width = 1600, height = 1200, padding = 90;
+  const scale = Math.max(0.18, Math.min(4, Math.min((width - padding * 2) / box.width, (height - padding * 2) / box.height)));
+  S.mapView.k = scale;
+  S.mapView.x = (width - box.width * scale) / 2 - box.x * scale;
+  S.mapView.y = (height - box.height * scale) / 2 - box.y * scale;
+  S.mapView.fitted = true;
+  applyMapTransform();
 }
 
 function renderMap() {
@@ -375,63 +504,97 @@ function renderMap() {
   const nodes = (S.map && S.map.nodes) || [];
   const links = (S.map && S.map.links) || [];
   if (!nodes.length) {
-    if (msg) msg.innerHTML = '<div>Noch keine Karte. „Karte scannen“ starten – erzeugt Funkverkehr, in großen Netzen mehrere Minuten.</div>';
+    if (msg) msg.innerHTML = '<div>Noch keine Karte vorhanden. „Karte scannen“ starten. Danach kannst du mit zwei Fingern zoomen oder die Karte verschieben.</div>';
     vp.innerHTML = '';
     return;
   }
   if (msg) msg.innerHTML = '';
   const maxLqi = parseInt($('#mLqi')?.value || '255', 10);
   const showLabels = $('#mLabels')?.checked !== false;
-  const cx = 400, cy = 300, r = 240;
-  const n = nodes.length;
-  const positions = {};
-  nodes.forEach((node, i) => {
-    const a = (i / Math.max(n, 1)) * Math.PI * 2 - Math.PI / 2;
-    positions[node.ieee] = { x: cx + r * Math.cos(a), y: cy + r * Math.sin(a), node };
-  });
-  let html = '';
-  for (const l of links) {
-    const a = positions[l.s];
-    const b = positions[l.t];
-    if (!a || !b) continue;
-    const lqi = l.lqi ?? 100;
-    if (lqi > maxLqi) continue;
-    const col = lqi > 200 ? 'hsl(140 70% 45%)' : lqi > 100 ? 'hsl(45 80% 50%)' : 'hsl(0 72% 55%)';
-    html += `<line class="link" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${col}" stroke-width="${1.2 + lqi / 90}" opacity=".9" />`;
+  const positions = buildMapPositions(nodes, links);
+  S.mapPositions = positions;
+  let markup = '';
+  for (const link of links) {
+    const a = positions[String(link.s || '')];
+    const b = positions[String(link.t || '')];
+    if (!a || !b || (link.lqi ?? 100) > maxLqi) continue;
+    const lqi = link.lqi ?? 100;
+    const color = lqi > 200 ? '#39c98a' : lqi > 100 ? '#f0b74c' : '#f06b6b';
+    markup += '<line class="link" x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '" stroke="' + color + '" stroke-width="2.2" opacity=".34" />';
   }
-  for (const [id, p] of Object.entries(positions)) {
-    const d = p.node;
-    const type = (d.type || '').toLowerCase();
-    const live = S.live[d.name] || {};
+  const search = (S.mapSearch || '').toLowerCase();
+  for (const [id, point] of Object.entries(positions)) {
+    const d = point.node;
+    const name = d.name || deviceName(id);
+    const type = String(d.type || '').toLowerCase();
+    const live = S.live[name] || {};
     const offline = live.online === false;
-    const ghost = String(id || '').startsWith('0x000');
-    const cls = 'node ' + (type.includes('coord') ? 'coord' : type.includes('router') ? 'router' : 'end') + (offline ? ' off' : '') + (ghost ? ' ghost' : '');
+    const ghost = id.toLowerCase().startsWith('0x000');
+    const match = !search || name.toLowerCase().includes(search) || id.toLowerCase().includes(search);
+    const cls = 'node ' + (type.includes('coord') ? 'coord' : type.includes('router') ? 'router' : 'end') + (offline ? ' off' : '') + (ghost ? ' ghost' : '') + (match ? '' : ' dim');
     const shape = type.includes('coord')
-      ? `<rect class="shape" x="-9" y="-9" width="18" height="18" rx="2" fill="#5cc8ff"/>`
+      ? '<rect class="shape" x="-13" y="-13" width="26" height="26" rx="5" fill="#5cc8ff"/>'
       : type.includes('router')
-        ? `<circle class="shape" r="8" fill="#4cd4a0"/>`
-        : `<circle class="shape" r="5" fill="#7ea6ff"/>`;
-    const label = showLabels ? `<text y="20" text-anchor="middle">${esc((d.name || id || '').slice(0, 18))}</text>` : '';
-    html += `<g class="${cls}" transform="translate(${p.x},${p.y})">${shape}${label}</g>`;
+        ? '<circle class="shape" r="11" fill="#4cd4a0"/>'
+        : '<circle class="shape" r="8" fill="#7ea6ff"/>';
+    const label = showLabels ? '<text class="node-label" y="27" text-anchor="middle">' + esc(name.length > 22 ? name.slice(0,21) + '…' : name) + '</text>' : '';
+    markup += '<g class="' + cls + '" data-id="' + esc(id) + '" transform="translate(' + point.x + ',' + point.y + ')">' + shape + label + '<title>' + esc(name) + ' · ' + esc(id) + '</title></g>';
   }
-  vp.innerHTML = html;
-  svg.setAttribute('viewBox', '0 0 800 600');
+  vp.innerHTML = markup;
+  svg.setAttribute('viewBox', '0 0 1600 1200');
+  if (!S.mapView.fitted) fitMap();
+  else applyMapTransform();
+  if (search) focusMapSearch(search);
 }
 
+function focusMapSearch(search) {
+  const match = Object.entries(S.mapPositions || {}).find(([id,p]) =>
+    String(p.node.name || '').toLowerCase().includes(search) || id.toLowerCase().includes(search)
+  );
+  if (!match) return;
+  const point = match[1];
+  const targetZoom = Math.max(1.25, S.mapView.k);
+  S.mapView.k = Math.min(5, targetZoom);
+  S.mapView.x = 800 - point.x * S.mapView.k;
+  S.mapView.y = 600 - point.y * S.mapView.k;
+  S.mapView.fitted = true;
+  applyMapTransform();
+}
+
+function aggregateTraffic() {
+  const result = {};
+  for (const [identifier, value] of Object.entries(S.traffic || {})) {
+    const name = deviceName(identifier);
+    if (!result[name]) result[name] = { msgs: 0, bytes: 0, last_ts: 0, keys: {}, problems: {} };
+    const item = result[name];
+    item.msgs += value.msgs || 0;
+    item.bytes += value.bytes || 0;
+    item.last_ts = Math.max(item.last_ts, value.last_ts || 0);
+    for (const [key, count] of Object.entries(value.keys || {})) item.keys[key] = (item.keys[key] || 0) + count;
+    for (const [key, count] of Object.entries(value.problems || {})) item.problems[key] = (item.problems[key] || 0) + count;
+  }
+  return result;
+}
 
 function renderTraffic() {
   const q = ($('#tQ')?.value || '').trim().toLowerCase();
-  const entries = Object.entries(S.traffic || {}).filter(([name]) => !q || name.toLowerCase().includes(q));
+  const entries = Object.entries(aggregateTraffic()).filter(([name]) => !q || name.toLowerCase().includes(q));
   entries.sort((a, b) => (b[1].msgs || 0) - (a[1].msgs || 0));
-  const top = $('#topTalkers');
   const table = $('#ttable');
-  const problems = entries.filter(([, v]) => Object.values(v.problems || {}).some(n => n > 0));
+  const cards = $('#trafficCards');
+  const problems = entries.filter(([,v]) => Object.values(v.problems || {}).some(n => n > 0));
   const info = $('#tInfo');
-  if (info) info.textContent = entries.length + ' Geräte · ' + ((S.diagnostics || {}).mqtt_received || 0) + ' MQTT-Nachrichten empfangen';
-  if (top) top.innerHTML = entries.length ? '<table><thead><tr><th>Gerät</th><th>Nachrichten</th><th>Daten</th></tr></thead><tbody>' + entries.slice(0,12).map(([name,v]) => '<tr><td class="dev">' + esc(name) + '</td><td><b>' + (v.msgs || 0) + '</b></td><td>' + formatBytes(v.bytes || 0) + '</td></tr>').join('') + '</tbody></table>' : '<p class="empty">Noch keine Gerätetelegramme empfangen</p>';
+  if (info) info.textContent = entries.length + ' Geräte · ' + ((S.diagnostics || {}).mqtt_received || 0) + ' MQTT-Nachrichten';
+  const top = $('#topTalkers');
+  if (top) top.innerHTML = entries.length
+    ? '<div class="top-senders">' + entries.slice(0,6).map(([name,v]) => '<div class="sender-row"><strong>' + esc(name) + '</strong><span>' + (v.msgs || 0) + ' Nachrichten</span></div>').join('') + '</div>'
+    : '<p class="empty">Noch keine Gerätetelegramme empfangen</p>';
   const prob = $('#probDevs');
-  if (prob) prob.innerHTML = problems.length ? '<table><thead><tr><th>Gerät</th><th>Probleme</th></tr></thead><tbody>' + problems.slice(0,12).map(([name,v]) => '<tr><td class="dev">' + esc(name) + '</td><td>' + Object.entries(v.problems || {}).map(([k,n]) => esc(k) + ': ' + n).join('<br>') + '</td></tr>').join('') + '</tbody></table>' : '<p class="empty">Noch keine gerätebezogenen Probleme erkannt</p>';
-  if (table) table.innerHTML = '<thead><tr><th>Gerät</th><th>Nachrichten</th><th>Datenmenge</th><th>Zuletzt</th><th>Payload-Felder</th></tr></thead><tbody>' + entries.map(([name,v]) => '<tr><td class="dev">' + esc(name) + '</td><td>' + (v.msgs || 0) + '</td><td>' + formatBytes(v.bytes || 0) + '</td><td>' + (v.last_ts ? new Date(v.last_ts).toLocaleTimeString() : '–') + '</td><td>' + Object.entries(v.keys || {}).map(([k,n]) => esc(k) + ' (' + n + ')').join(', ') + '</td></tr>').join('') + '</tbody>';
+  if (prob) prob.innerHTML = problems.length
+    ? '<div class="problem-device-list">' + problems.slice(0,12).map(([name,v]) => '<div class="problem-device"><strong>' + esc(name) + '</strong><span>' + Object.entries(v.problems || {}).map(([k,n]) => esc(k) + ': ' + n).join(' · ') + '</span></div>').join('') + '</div>'
+    : '<p class="empty">Noch keine gerätebezogenen Probleme erkannt</p>';
+  if (table) table.innerHTML = '<thead><tr><th>Gerät</th><th>Nachrichten</th><th>Datenmenge</th><th>Zuletzt</th><th>Payload-Felder</th></tr></thead><tbody>' + entries.map(([name,v]) => '<tr><td class="dev">' + esc(name) + '</td><td>' + (v.msgs || 0) + '</td><td>' + formatBytes(v.bytes || 0) + '</td><td>' + (v.last_ts ? new Date(v.last_ts).toLocaleTimeString() : '–') + '</td><td>' + Object.entries(v.keys || {}).slice(0,10).map(([k,n]) => esc(k) + ' (' + n + ')').join(', ') + '</td></tr>').join('') + '</tbody>';
+  if (cards) cards.innerHTML = entries.map(([name,v]) => '<article class="traffic-card"><div class="traffic-card-head"><strong>' + esc(name) + '</strong><span>' + (v.msgs || 0) + ' Nachrichten</span></div><div class="traffic-card-grid"><div><span>Datenmenge</span><b>' + formatBytes(v.bytes || 0) + '</b></div><div><span>Zuletzt</span><b>' + (v.last_ts ? new Date(v.last_ts).toLocaleTimeString() : '–') + '</b></div></div><div class="traffic-fields">' + (Object.keys(v.keys || {}).length ? 'Felder: ' + Object.entries(v.keys || {}).slice(0,8).map(([k,n]) => esc(k) + ' (' + n + ')').join(', ') : 'Noch keine Payload-Felder') + '</div></article>').join('') || '<p class="empty">Keine Geräte gefunden.</p>';
 }
 
 function formatBytes(bytes) {
@@ -480,11 +643,91 @@ function renderScan() {
 }
 
 function initMapEvents() {
-  $('#bFit')?.addEventListener('click', () => { S.dirty = true; });
+  const svg = $('#mapSvg');
+  const pointers = new Map();
+  let gesture = null;
+  const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
+  const midpoint = (a,b) => ({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
+
+  $('#bFit')?.addEventListener('click', fitMap);
+  $('#bZoomIn')?.addEventListener('click', () => zoomMapAt({x:800,y:600}, 1.35));
+  $('#bZoomOut')?.addEventListener('click', () => zoomMapAt({x:800,y:600}, 1/1.35));
   $('#mLqi')?.addEventListener('input', () => { $('#mLqiV').textContent = $('#mLqi').value; S.dirty = true; });
   $('#mLabels')?.addEventListener('change', () => { S.dirty = true; });
-}
+  $('#mFind')?.addEventListener('input', () => {
+    S.mapSearch = ($('#mFind').value || '').trim();
+    S.dirty = true;
+  });
 
+  if (!svg) return;
+  svg.addEventListener('wheel', event => {
+    event.preventDefault();
+    zoomMapAt(svgPoint(event.clientX,event.clientY), event.deltaY < 0 ? 1.15 : 1/1.15);
+  }, {passive:false});
+
+  svg.addEventListener('pointerdown', event => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    svg.setPointerCapture(event.pointerId);
+    pointers.set(event.pointerId, svgPoint(event.clientX,event.clientY));
+    if (pointers.size >= 2) {
+      const pts = [...pointers.values()].slice(0,2);
+      const mid = midpoint(pts[0],pts[1]);
+      gesture = {
+        type:'pinch',
+        distance:Math.max(1,distance(pts[0],pts[1])),
+        mid,
+        worldX:(mid.x-S.mapView.x)/S.mapView.k,
+        worldY:(mid.y-S.mapView.y)/S.mapView.k,
+        view:{...S.mapView}
+      };
+    } else {
+      const point = pointers.get(event.pointerId);
+      gesture = {type:'pan',pointerId:event.pointerId,start:point,view:{...S.mapView}};
+    }
+    svg.classList.add('panning');
+  });
+
+  svg.addEventListener('pointermove', event => {
+    if (!pointers.has(event.pointerId)) return;
+    pointers.set(event.pointerId,svgPoint(event.clientX,event.clientY));
+    if (pointers.size >= 2) {
+      const pts=[...pointers.values()].slice(0,2);
+      const mid=midpoint(pts[0],pts[1]);
+      if (!gesture || gesture.type !== 'pinch') {
+        gesture={type:'pinch',distance:Math.max(1,distance(pts[0],pts[1])),mid,worldX:(mid.x-S.mapView.x)/S.mapView.k,worldY:(mid.y-S.mapView.y)/S.mapView.k,view:{...S.mapView}};
+      } else {
+        const scale=Math.max(.18,Math.min(7,gesture.view.k*distance(pts[0],pts[1])/gesture.distance));
+        S.mapView.k=scale;
+        S.mapView.x=mid.x-gesture.worldX*scale;
+        S.mapView.y=mid.y-gesture.worldY*scale;
+        S.mapView.fitted=true;
+        applyMapTransform();
+      }
+    } else if (gesture && gesture.type==='pan' && gesture.pointerId===event.pointerId) {
+      const point=pointers.get(event.pointerId);
+      S.mapView.x=gesture.view.x+point.x-gesture.start.x;
+      S.mapView.y=gesture.view.y+point.y-gesture.start.y;
+      S.mapView.fitted=true;
+      applyMapTransform();
+    }
+  });
+
+  const finishPointer = event => {
+    pointers.delete(event.pointerId);
+    if (pointers.size===1) {
+      const [id,point]=[...pointers.entries()][0];
+      gesture={type:'pan',pointerId:id,start:point,view:{...S.mapView}};
+    } else if (!pointers.size) {
+      gesture=null;
+      svg.classList.remove('panning');
+    } else {
+      gesture=null;
+    }
+  };
+  svg.addEventListener('pointerup',finishPointer);
+  svg.addEventListener('pointercancel',finishPointer);
+  svg.addEventListener('lostpointercapture',finishPointer);
+}
 function init() {
   buildLevelToggles();
   initMapEvents();

@@ -2,9 +2,9 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>Z2M Debug Studio</title>
-<link rel="stylesheet" href="static/style.css">
+<link rel="stylesheet" href="static/style.css?v=013">
 </head>
 <body>
 <header>
@@ -70,28 +70,34 @@
   </section>
 
   <section class="tab flex" id="tab-map">
-    <div class="toolbar">
+    <div class="map-toolbar">
       <button class="primary" id="bScan">Karte scannen</button>
       <span id="scanInfo" class="chip plain"></span>
-      <span class="sp"></span>
-      <label>Nur Verbindungen bis LQI <input type="range" id="mLqi" min="0" max="255" value="255"> <b id="mLqiV">255</b></label>
-      <label><input type="checkbox" id="mLabels" checked> Namen</label>
-      <input type="search" id="mFind" placeholder="Gerät finden" size="16">
-      <button id="bFit">Einpassen</button>
+      <div class="map-zoom">
+        <button id="bZoomOut" aria-label="Herauszoomen">−</button>
+        <span id="zoomLevel">100%</span>
+        <button id="bZoomIn" aria-label="Hineinzoomen">+</button>
+        <button id="bFit">Einpassen</button>
+      </div>
+      <label class="map-slider">LQI max. <input type="range" id="mLqi" min="0" max="255" value="255"> <b id="mLqiV">255</b></label>
+      <label class="map-toggle"><input type="checkbox" id="mLabels" checked> Gerätenamen</label>
+      <input type="search" id="mFind" placeholder="Gerät suchen …">
     </div>
     <div id="mapwrap">
       <svg id="mapSvg" aria-label="Zigbee-Netzwerkkarte"><g id="vp"></g></svg>
       <div class="mapmsg" id="mapmsg"></div>
-      <div class="legend">
-        <div>Signalqualität (LQI)</div><div class="grad"></div><div class="sc"><span>0</span><span>128</span><span>255</span></div>
-        <div>■ Coordinator &nbsp; ● Router &nbsp; • Endgerät &nbsp; <span style="color:var(--ghost)">◍ Geisterknoten</span></div>
-      </div>
+    </div>
+    <div class="legend" id="mapLegend">
+      <div class="legend-title">Signalqualität (LQI)</div><div class="grad"></div><div class="sc"><span>0</span><span>128</span><span>255</span></div>
+      <div>■ Coordinator &nbsp; ● Router &nbsp; • Endgerät &nbsp; <span style="color:var(--ghost)">◍ Geisterknoten</span></div>
+      <small>Karte verschieben: ziehen · Zoomen: Mausrad oder zwei Finger · „Einpassen“ zeigt das ganze Mesh</small>
     </div>
   </section>
 
   <section class="tab" id="tab-devices">
     <div class="toolbar"><input type="search" id="dQ" placeholder="Gerät suchen" size="26"><span class="sp"></span><span id="dInfo" class="chip plain"></span></div>
-    <div class="card" style="padding:0 0 4px"><table id="dtable"></table></div>
+    <div class="device-cards" id="deviceCards"></div>
+    <div class="card table-scroll desktop-device-table"><table id="dtable"></table></div>
   </section>
 
   <section class="tab" id="tab-traffic">
@@ -110,9 +116,8 @@
         <div id="probDevs"></div>
       </div>
     </div>
-    <div class="card" style="padding:0 0 4px">
-      <table id="ttable"></table>
-    </div>
+    <div class="card table-scroll desktop-traffic-table"><table id="ttable"></table></div>
+    <div class="traffic-cards" id="trafficCards"></div>
     <div class="card" id="payloadCard" hidden>
       <h2 id="payloadTitle">Letztes Payload</h2>
       <pre id="payloadView" style="font:12px var(--mono);white-space:pre-wrap;word-break:break-word;margin:0"></pre>
@@ -132,6 +137,6 @@
 
 <aside id="drawer" hidden></aside>
 <div id="toasts" aria-live="polite"></div>
-<script src="static/app.js"></script>
+<script src="static/app.js?v=013"></script>
 </body>
 </html>

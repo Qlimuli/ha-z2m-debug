@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.3
+- Gerätelisten und Problemübersichten zeigen lesbare Zigbee2MQTT-Namen statt IEEE-Adressen, soweit das Gerät bekannt ist.
+- Netzwerkkarte mit Zoom, Verschieben per Maus/Touch, Zwei-Finger-Zoom, Einpassen und Gerätesuche.
+- Netzwerkknoten werden nach Netzwerkabstand gruppiert und Verbindungen dezenter dargestellt.
+- Mobile Geräte- und Traffic-Ansichten verwenden responsive Karten statt überbreiter Tabellen; Layout, Typografie, Legende und Bedienelemente überarbeitet.
+
 ## 0.1.2
 - MQTT-Diagnose trennt empfangene Nachrichten, bridge/logging-Topics, gültige Log-Einträge und fehlerhafte Payloads.
 - MQTT-Callback verarbeitet Nachrichten ausschließlich sicher im asyncio-Hauptloop; Subscription-Auswertung kompatibel mit Paho 1.x/2.x.
