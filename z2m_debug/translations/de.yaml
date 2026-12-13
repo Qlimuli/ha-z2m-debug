@@ -1,0 +1,14 @@
+configuration:
+  z2m_base_url:
+    name: Zigbee2MQTT Base URL
+    description: URL des Zigbee2MQTT Web-Interfaces
+  mqtt_host:
+    name: MQTT Host
+  mqtt_port:
+    name: MQTT Port
+  mqtt_user:
+    name: MQTT User
+  mqtt_password:
+    name: MQTT Password
+  log_level:
+    name: Log Level
