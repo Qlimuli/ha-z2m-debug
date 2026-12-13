@@ -58,6 +58,12 @@ class State:
         self.scan = {"running": False, "since": None}
         self.clients = set()
         self.started = time.time()
+        self.mqtt_received = 0
+        self.last_mqtt_topic = None
+        self.last_mqtt_at = None
+        self.log_events = 0
+        self.last_log_at = None
+        self.mqtt_subscribed = False
 
 
 S = State()
@@ -152,6 +158,9 @@ def slim_map(v):
 
 
 def handle(topic, raw):
+    S.mqtt_received += 1
+    S.last_mqtt_topic = topic
+    S.last_mqtt_at = now_ms()
     if not topic.startswith(BASE + "/"):
         return
     rel = topic[len(BASE) + 1:]
@@ -172,6 +181,8 @@ def handle(topic, raw):
                 "devices": list(extract_device_refs(msg)),
             }
             S.logs.append(e)
+            S.log_events += 1
+            S.last_log_at = e["ts"]
             if problem:
                 for ref in e["devices"]:
                     bump_traffic(ref, problem=problem)
@@ -294,6 +305,8 @@ def handle(topic, raw):
 
 def set_mqtt(ok):
     S.bridge["mqtt"] = ok
+    if not ok:
+        S.mqtt_subscribed = False
     push_bridge()
 
 
@@ -338,19 +351,37 @@ def start_mqtt(loop, c):
         if failed:
             log.error("MQTT-Verbindung abgelehnt: %s", rc)
             return
-        log.info("MQTT verbunden, abonniere %s/#", BASE)
-        cl.subscribe(f"{BASE}/#")
+        topic_filter = f"{BASE}/#"
+        result, mid = cl.subscribe(topic_filter, qos=1)
+        if result != mqtt.MQTT_ERR_SUCCESS:
+            log.error("MQTT-Abonnement für %s fehlgeschlagen: %s", topic_filter, result)
+            loop.call_soon_threadsafe(set_mqtt, False)
+            return
+        log.info("MQTT verbunden; Abonnement angefordert: %s (mid=%s)", topic_filter, mid)
         loop.call_soon_threadsafe(set_mqtt, True)
+
+    def on_subscribe(cl, userdata, mid, reason_code_list, *a):
+        failed = any(getattr(code, "is_failure", False) for code in (reason_code_list or []))
+        if failed:
+            log.error("MQTT-Abonnement abgelehnt (mid=%s): %s", mid, reason_code_list)
+            loop.call_soon_threadsafe(set_mqtt, False)
+        else:
+            S.mqtt_subscribed = True
+            log.info("MQTT-Abonnement bestätigt (mid=%s)", mid)
 
     def on_disconnect(cl, userdata, *a):
         log.warning("MQTT getrennt")
         loop.call_soon_threadsafe(set_mqtt, False)
 
     def on_message(cl, userdata, msg):
-        loop.call_soon_threadsafe(handle, msg.topic, msg.payload)
+        try:
+            loop.call_soon_threadsafe(handle, msg.topic, msg.payload)
+        except RuntimeError as err:
+            log.warning("MQTT-Nachricht konnte nicht an den Event-Loop übergeben werden: %s", err)
 
     client.on_connect = on_connect
     client.on_disconnect = on_disconnect
+    client.on_subscribe = on_subscribe
     client.on_message = on_message
     client.reconnect_delay_set(1, 30)
     client.connect_async(c["host"], c["port"], keepalive=60)
@@ -385,6 +416,14 @@ async def flusher():
             OUT.put_nowait({"t": "live", "d": d})
         if tick % 5 == 0:
             OUT.put_nowait({"t": "traffic", "d": traffic_snapshot(), "uptime": int(time.time() - S.started)})
+            OUT.put_nowait({"t": "diagnostics", "d": {
+                "mqtt_received": S.mqtt_received,
+                "last_mqtt_topic": S.last_mqtt_topic,
+                "last_mqtt_at": S.last_mqtt_at,
+                "log_events": S.log_events,
+                "last_log_at": S.last_log_at,
+                "mqtt_subscribed": S.mqtt_subscribed,
+            }})
         if S.scan["running"] and time.time() - (S.scan["since"] or 0) > SCAN_TIMEOUT:
             S.scan = {"running": False, "since": None}
             OUT.put_nowait({"t": "scan", "d": S.scan})
@@ -431,6 +470,14 @@ async def ws_handler(request):
         "buffer": LOG_BUFFER,
         "traffic": traffic_snapshot(),
         "uptime": int(time.time() - S.started),
+        "diagnostics": {
+            "mqtt_received": S.mqtt_received,
+            "last_mqtt_topic": S.last_mqtt_topic,
+            "last_mqtt_at": S.last_mqtt_at,
+            "log_events": S.log_events,
+            "last_log_at": S.last_log_at,
+            "mqtt_subscribed": S.mqtt_subscribed,
+        },
     }, separators=(",", ":"), default=str))
     S.clients.add(ws)
     try:

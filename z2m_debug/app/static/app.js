@@ -10,6 +10,8 @@ const S = {
   logs: [],
   devices: {},
   live: {},
+  traffic: {},
+  diagnostics: {},
   map: null,
   bridge: { state: 'unknown', mqtt: false },
   scan: { running: false },
@@ -55,6 +57,8 @@ function handleMsg(msg) {
     S.map = msg.map;
     S.bridge = msg.bridge || S.bridge;
     S.scan = msg.scan || { running: false };
+    S.traffic = msg.traffic || {};
+    S.diagnostics = msg.diagnostics || {};
     updateBridgeChip();
     S.dirty = true;
   } else if (msg.t === 'log') {
@@ -72,6 +76,12 @@ function handleMsg(msg) {
   } else if (msg.t === 'bridge') {
     S.bridge = msg.d || S.bridge;
     updateBridgeChip();
+  } else if (msg.t === 'traffic') {
+    S.traffic = msg.d || {};
+    S.dirty = true;
+  } else if (msg.t === 'diagnostics') {
+    S.diagnostics = msg.d || {};
+    S.dirty = true;
   } else if (msg.t === 'map') {
     S.map = msg.d;
     S.scan = { running: false };
@@ -189,6 +199,7 @@ $('#bScan')?.addEventListener('click', async () => {
 });
 
 $('#dQ')?.addEventListener('input', () => { S.dirty = true; });
+$('#tQ')?.addEventListener('input', () => { S.dirty = true; });
 
 const drop = $('#drop');
 const fileInput = $('#file');
@@ -232,6 +243,7 @@ function renderAll() {
   if (S.tab === 'log') renderLog();
   if (S.tab === 'devices') renderDevices();
   if (S.tab === 'map') renderMap();
+  if (S.tab === 'traffic') renderTraffic();
   renderScan();
 }
 
@@ -401,6 +413,28 @@ function renderMap() {
   }
   vp.innerHTML = html;
   svg.setAttribute('viewBox', '0 0 800 600');
+}
+
+
+function renderTraffic() {
+  const q = ($('#tQ')?.value || '').trim().toLowerCase();
+  const entries = Object.entries(S.traffic || {}).filter(([name]) => !q || name.toLowerCase().includes(q));
+  entries.sort((a, b) => (b[1].msgs || 0) - (a[1].msgs || 0));
+  const top = $('#topTalkers');
+  const table = $('#ttable');
+  const problems = entries.filter(([, v]) => Object.values(v.problems || {}).some(n => n > 0));
+  const info = $('#tInfo');
+  if (info) info.textContent = entries.length + ' Geräte · ' + ((S.diagnostics || {}).mqtt_received || 0) + ' MQTT-Nachrichten empfangen';
+  if (top) top.innerHTML = entries.length ? '<table><thead><tr><th>Gerät</th><th>Nachrichten</th><th>Daten</th></tr></thead><tbody>' + entries.slice(0,12).map(([name,v]) => '<tr><td class="dev">' + esc(name) + '</td><td><b>' + (v.msgs || 0) + '</b></td><td>' + formatBytes(v.bytes || 0) + '</td></tr>').join('') + '</tbody></table>' : '<p class="empty">Noch keine Gerätetelegramme empfangen</p>';
+  const prob = $('#probDevs');
+  if (prob) prob.innerHTML = problems.length ? '<table><thead><tr><th>Gerät</th><th>Probleme</th></tr></thead><tbody>' + problems.slice(0,12).map(([name,v]) => '<tr><td class="dev">' + esc(name) + '</td><td>' + Object.entries(v.problems || {}).map(([k,n]) => esc(k) + ': ' + n).join('<br>') + '</td></tr>').join('') + '</tbody></table>' : '<p class="empty">Noch keine gerätebezogenen Probleme erkannt</p>';
+  if (table) table.innerHTML = '<thead><tr><th>Gerät</th><th>Nachrichten</th><th>Datenmenge</th><th>Zuletzt</th><th>Payload-Felder</th></tr></thead><tbody>' + entries.map(([name,v]) => '<tr><td class="dev">' + esc(name) + '</td><td>' + (v.msgs || 0) + '</td><td>' + formatBytes(v.bytes || 0) + '</td><td>' + (v.last_ts ? new Date(v.last_ts).toLocaleTimeString() : '–') + '</td><td>' + Object.entries(v.keys || {}).map(([k,n]) => esc(k) + ' (' + n + ')').join(', ') + '</td></tr>').join('') + '</tbody>';
+}
+
+function formatBytes(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+  return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
 }
 
 function renderScan() {
