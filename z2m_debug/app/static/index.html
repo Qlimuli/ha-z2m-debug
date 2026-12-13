@@ -30,6 +30,7 @@
   <button class="tabbtn" data-tab="log" role="tab">Log</button>
   <button class="tabbtn" data-tab="map" role="tab">Netzwerkkarte</button>
   <button class="tabbtn" data-tab="devices" role="tab">Geräte</button>
+  <button class="tabbtn" data-tab="traffic" role="tab">Traffic</button>
   <button class="tabbtn" data-tab="import" role="tab">Log importieren</button>
 </nav>
 
@@ -88,13 +89,38 @@
     <div class="card" style="padding:0 0 4px"><table id="dtable"></table></div>
   </section>
 
+  <section class="tab" id="tab-traffic">
+    <div class="toolbar">
+      <input type="search" id="tQ" placeholder="Gerät filtern" size="24">
+      <span class="sp"></span>
+      <span id="tInfo" class="chip plain"></span>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <h2>Top-Sender <small>MQTT-Nachrichten pro Gerät</small></h2>
+        <div id="topTalkers"></div>
+      </div>
+      <div class="card">
+        <h2>Probleme nach Gerät</h2>
+        <div id="probDevs"></div>
+      </div>
+    </div>
+    <div class="card" style="padding:0 0 4px">
+      <table id="ttable"></table>
+    </div>
+    <div class="card" id="payloadCard" hidden>
+      <h2 id="payloadTitle">Letztes Payload</h2>
+      <pre id="payloadView" style="font:12px var(--mono);white-space:pre-wrap;word-break:break-word;margin:0"></pre>
+    </div>
+  </section>
+
   <section class="tab" id="tab-import">
     <div class="card">
       <h2>Log-Datei analysieren</h2>
       <div class="drop" id="drop">Z2M-Logdatei hierher ziehen oder <a id="pick">auswählen</a><input type="file" id="file" hidden accept=".log,.txt,text/plain"></div>
       <textarea id="paste" placeholder="… oder Log-Auszug hier einfügen"></textarea>
       <p><button class="primary" id="bParse">Analysieren</button></p>
-      <p class="empty" style="padding:0">Unterstützt das Dateiformat von Zigbee2MQTT (<code>[2026-12-13 10:00:00] info: z2m: …</code>) und Konsolen-Ausgaben. Die Analyse nutzt dieselben Regeln wie das Live-Log; die Live-Daten bleiben unberührt.</p>
+      <p class="empty" style="padding:0">Unterstützt das Dateiformat von Zigbee2MQTT. Live-Daten bleiben unberührt.</p>
     </div>
   </section>
 </main>
