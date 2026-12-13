@@ -367,3 +367,11 @@ td code, .device-card-ieee code { font:11px/1.4 var(--mono); overflow-wrap:anywh
   .node-label { font-size:18px; stroke-width:7px; }
   #mapwrap { overflow:hidden; }
 }
+/* Clickable problem categories with original log drill-down */
+.log-category { width:100%; display:flex; align-items:center; gap:12px; padding:12px 10px; text-align:left; border:0; border-bottom:1px solid var(--line); border-radius:8px; background:transparent; color:var(--text); cursor:pointer; }
+.log-category:hover,.log-category:focus-visible { background:var(--panel2); outline:1px solid var(--accent); }
+.log-category-main { display:grid; gap:4px; flex:1; min-width:0; }
+.log-category-main strong { font-size:14px; }
+.log-category-main small { color:var(--muted); font-size:12px; line-height:1.4; white-space:normal; }
+.log-category > b { flex:0 0 auto; min-width:34px; padding:4px 8px; border-radius:20px; background:var(--panel2); text-align:center; font-variant-numeric:tabular-nums; }
+.log-category-arrow { color:var(--accent); font-size:24px; line-height:1; }

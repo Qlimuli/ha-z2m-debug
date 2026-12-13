@@ -18,7 +18,7 @@ services:
   - mqtt:want
 options:
   base_topic: zigbee2mqtt
-  log_buffer: 5000
+  log_buffer: 50000
   map_include_routes: false
   mqtt_host: ""
   mqtt_port: 1883

@@ -115,22 +115,30 @@ function toast(msg, level) {
 
 // Problem patterns – where issues come from
 const PROBLEM_PATTERNS = [
-  { re: /MAC_NO_ACK|no ack|NoACK|NO_ACK/i, cat: 'MAC_NO_ACK', label: 'Keine Bestätigung (MAC_NO_ACK)', hint: 'Gerät antwortet nicht auf Funk-Frames. Ursache oft Reichweite, Interferenzen oder leere Batterie.' },
-  { re: /CHANNEL_ACCESS_FAILURE|channel access failure|MAC channel access/i, cat: 'CHANNEL_ACCESS', label: 'Kanal belegt', hint: 'Funkkanal ist gestört (WLAN, Mikrowelle, Nachbarn). Anderen Zigbee-Kanal prüfen.' },
-  { re: /delivery failed|Failed to deliver|APS.*fail|Transmission failure/i, cat: 'DELIVERY', label: 'Zustellung fehlgeschlagen', hint: 'Nachricht kam beim Ziel nicht an. Routing oder Endgerät offline.' },
-  { re: /routing|route error|NWK.*route|No route|route discovery/i, cat: 'ROUTING', label: 'Routing-Fehler', hint: 'Mesh-Pfad ist kaputt. Router neu platzieren oder Netz scannen.' },
-  { re: /timeout|timed out|Timeout/i, cat: 'TIMEOUT', label: 'Timeout', hint: 'Antwort kam zu spät. Oft schwaches Signal oder überlasteter Router.' },
-  { re: /interview|Interview failed|Failed to interview/i, cat: 'INTERVIEW', label: 'Interview-Fehler', hint: 'Gerät konnte nicht vollständig konfiguriert werden. Neu pairen.' },
-  { re: /MQTT|mqtt.*error|MQTT publish/i, cat: 'MQTT', label: 'MQTT-Problem', hint: 'Kommunikation mit dem Broker. Zugangsdaten / Broker-Status prüfen.' },
-  { re: /0x0000{4,}|unknown device|not found in database/i, cat: 'GHOST', label: 'Geisterknoten', hint: 'IEEE/Adresse ohne Gerät im Netz – oft alte Einträge oder Fehl-Routen.' },
-  { re: /adapter|coordinator|zh:ezsp|zh:zstack|zh:deconz/i, cat: 'ADAPTER', label: 'Adapter/Coordinator', hint: 'Stick/Coordinator-Meldung. Firmware, USB-Kabel, Stromversorgung prüfen.' },
+  { re: /MAC_NO_ACK|no ack|NoACK|NO_ACK|NWK_NO_ROUTE/i, cat: 'MAC_NO_ACK', label: 'Keine Funkbestätigung', hint: 'Keine Bestätigung vom Zielgerät. Reichweite, Störungen, Batterie und Mesh-Router prüfen.' },
+  { re: /CHANNEL_ACCESS_FAILURE|channel access failure|MAC channel access|CCA failure/i, cat: 'CHANNEL_ACCESS', label: 'Funkkanal belegt', hint: 'Der Funkkanal ist gestört oder belegt. WLAN-Kanalabstand und Zigbee-Kanal prüfen.' },
+  { re: /delivery failed|Failed to deliver|APS.*fail|Transmission failure| transmit.*fail/i, cat: 'DELIVERY', label: 'Zustellung fehlgeschlagen', hint: 'Nachricht konnte nicht zugestellt werden. Zielgerät, Route und Signalqualität prüfen.' },
+  { re: /routing|route error|NWK.*route|No route|route discovery|many-to-one/i, cat: 'ROUTING', label: 'Routing-Fehler', hint: 'Der Mesh-Pfad ist fehlerhaft oder nicht verfügbar.' },
+  { re: /timeout|timed out|request.*timed out| watchdog/i, cat: 'TIMEOUT', label: 'Timeout', hint: 'Eine erwartete Antwort blieb aus. Funkverbindung, Router und Auslastung prüfen.' },
+  { re: /interview|Interview failed|Failed to interview|configure.*reporting|bind.*failed/i, cat: 'INTERVIEW', label: 'Interview / Gerätekonfiguration', hint: 'Interview, Bind oder Reporting-Konfiguration ist fehlgeschlagen.' },
+  { re: /MQTT|mqtt.*error|MQTT publish|not connected to mqtt/i, cat: 'MQTT', label: 'MQTT-Verbindung', hint: 'Broker-Verbindung, Zugangsdaten, Basis-Topic und Publish-Fehler prüfen.' },
+  { re: /0x0000{4,}|unknown device|not found in database|device.*not.*interviewed/i, cat: 'GHOST', label: 'Unbekanntes / nicht registriertes Gerät', hint: 'Geräteadresse ist nicht sauber in der Zigbee-Geräteliste zugeordnet.' },
+  { re: /adapter|coordinator|zh:ezsp|zh:zstack|zh:deconz|ember|ezsp|znp/i, cat: 'ADAPTER', label: 'Adapter / Coordinator', hint: 'Coordinator, Firmware, USB-Verbindung und Stromversorgung prüfen.' },
+  { re: /serial port|cannot open.*port|failed to open.*port|permission denied|ENOENT|EACCES/i, cat: 'SERIAL', label: 'Serieller Port / USB', hint: 'Seriellen Port, Gerätepfad und Zugriffsrechte prüfen.' },
+  { re: /database.*(locked|malformed|corrupt)|sqlite|database.*error|failed to.*database/i, cat: 'DATABASE', label: 'Datenbankfehler', hint: 'Zigbee2MQTT-Datenbank oder Dateisystem prüfen und vor Änderungen sichern.' },
+  { re: /configuration.*(invalid|error)|validation error|invalid.*config|yaml|schema/i, cat: 'CONFIG', label: 'Konfigurationsfehler', hint: 'Zigbee2MQTT-Konfiguration und Schema-validierung prüfen.' },
+  { re: /unsupported|not supported|no converter|no exposes|failed to load.*definition/i, cat: 'UNSUPPORTED', label: 'Nicht unterstütztes Gerät / Feature', hint: 'Gerätedefinition, Converter und Zigbee2MQTT-Unterstützung prüfen.' },
+  { re: /device.*(announce|joined|left|removed)|interview.*started|permit join/i, cat: 'DEVICE_JOIN', label: 'Gerätebeitritt / Pairing', hint: 'Meldung zum Beitritt, Verlassen oder Pairing eines Geräts.' },
+  { re: /OTA|firmware update|image.*block|upgrade.*failed/i, cat: 'OTA', label: 'Firmware / OTA', hint: 'OTA-Update, Firmware-Datei und Gerätezustand prüfen.' },
+  { re: /authentication|not authorized|unauthorized|bad username|bad password|access denied/i, cat: 'AUTH', label: 'Authentifizierung / Berechtigung', hint: 'Zugangsdaten und Berechtigungen prüfen.' },
+  { re: /availability|offline|last_seen|device.*unavailable/i, cat: 'AVAILABILITY', label: 'Geräteverfügbarkeit', hint: 'Gerät ist offline oder meldet sich nicht zuverlässig.' },
 ];
 
 function categorize(line) {
   const msg = (line.msg || line.message || '') + ' ' + (line.ns || '');
   for (const p of PROBLEM_PATTERNS) if (p.re.test(msg)) return p;
-  if (line.level === 'error') return { cat: 'ERROR', label: 'Error', hint: 'Allgemeiner Fehler – Details in der Meldung.' };
-  if (line.level === 'warning') return { cat: 'WARNING', label: 'Warning', hint: 'Warnung – beobachten.' };
+  if (line.level === 'error' || line.level === 'fatal' || line.level === 'critical') return { cat: 'ERROR', label: 'Sonstiger Fehler', hint: 'Nicht automatisch zugeordneter Fehler. Originalmeldung öffnen und prüfen.' };
+  if (line.level === 'warning' || line.level === 'warn') return { cat: 'WARNING', label: 'Sonstige Warnung', hint: 'Nicht automatisch zugeordnete Warnung. Originalmeldung öffnen und prüfen.' };
   return null;
 }
 
@@ -199,6 +207,22 @@ function buildLevelToggles() {
 
 $('#fQ')?.addEventListener('input', () => { S.filter.q = ($('#fQ').value || '').toLowerCase(); S.dirty = true; });
 $('#fCat')?.addEventListener('change', () => { S.filter.cat = $('#fCat').value; S.dirty = true; });
+$('#cats')?.addEventListener('click', event => {
+  const button = event.target.closest('[data-log-category]');
+  if (!button) return;
+  const category = button.dataset.logCategory;
+  S.filter.cat = category;
+  S.filter.levels = new Set(['error','warning','warn','fatal','critical','info','debug']);
+  S.filter.q = '';
+  if ($('#fCat')) $('#fCat').value = category;
+  if ($('#fQ')) $('#fQ').value = '';
+  if ($('#fGroup')) $('#fGroup').checked = false;
+  S.filter.group = false;
+  $('.tabbtn').forEach(b => b.classList.toggle('on', b.dataset.tab === 'log'));
+  $('.tab').forEach(t => t.classList.toggle('on', t.id === 'tab-log'));
+  S.tab = 'log';
+  S.dirty = true;
+});
 $('#fGroup')?.addEventListener('change', () => { S.filter.group = $('#fGroup').checked; S.dirty = true; });
 $('#fLevel')?.addEventListener('change', async () => {
   const v = $('#fLevel').value;
@@ -328,9 +352,9 @@ function renderOverview() {
       if (!byCat[p.cat]) byCat[p.cat] = { label: p.label, hint: p.hint, n: 0 };
       byCat[p.cat].n++;
     }
-    const entries = Object.values(byCat).sort((a, b) => b.n - a.n);
+    const entries = Object.entries(byCat).sort((a, b) => b[1].n - a[1].n);
     cats.innerHTML = entries.length
-      ? entries.map(e => `<div style="padding:10px 0;border-bottom:1px solid var(--line)"><div style="display:flex;justify-content:space-between;gap:8px"><strong>${esc(e.label)}</strong><b>${e.n}</b></div><div style="color:var(--muted);font-size:12.5px;margin-top:4px">${esc(e.hint)}</div></div>`).join('')
+      ? entries.map(([cat,e]) => `<button type="button" class="log-category" data-log-category="${esc(cat)}"><span class="log-category-main"><strong>${esc(e.label)}</strong><small>${esc(e.hint)}</small></span><b>${e.n}</b><span class="log-category-arrow">›</span></button>`).join('')
       : '<p class="empty">Keine klassifizierten Probleme</p>';
   }
 }
@@ -375,7 +399,7 @@ function renderLog() {
   if (stat) stat.textContent = `${display.length} Einträge · Puffer ${S.logs.length}`;
   const sel = $('#fCat');
   if (sel && !sel.dataset.ready) {
-    sel.innerHTML = '<option value="">Alle Kategorien</option>' + PROBLEM_PATTERNS.map(p => `<option value="${p.cat}">${p.label}</option>`).join('');
+    sel.innerHTML = '<option value="">Alle Kategorien</option>' + PROBLEM_PATTERNS.map(p => `<option value="${p.cat}">${p.label}</option>`).join('') + '<option value="ERROR">Sonstige Fehler</option><option value="WARNING">Sonstige Warnungen</option>';
     sel.dataset.ready = '1';
   }
 }

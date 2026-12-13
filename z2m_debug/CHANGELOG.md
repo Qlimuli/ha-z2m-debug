@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.7
+- Log-Puffer standardmäßig auf bis zu 50.000 Live-Meldungen erweitert.
+- Problemklassifizierung um Funk-, Routing-, Adapter-, USB-, Datenbank-, Konfigurations-, Pairing-, OTA-, Authentifizierungs- und Verfügbarkeitsfehler erweitert.
+- Jede Warnung und jeder Fehler bleibt durch Fallback-Kategorien sichtbar, auch wenn kein spezifisches Muster passt.
+- Kategorien unter „Was das Log sagt“ sind anklickbar und öffnen die unveränderten Originalmeldungen im Log-Tab, ungefiltert nach Gruppierung.
+
+
 ## 0.1.6
 - SVG-Knoten wieder sichtbar mit Farben je Gerätetyp.
 - Mobile Netzwerkkarte skaliert auf lesbare Höhe und lässt horizontale Ebenen verschieben.
