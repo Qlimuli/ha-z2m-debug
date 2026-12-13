@@ -1,1 +1,77 @@
-<!DOCTYPE html><html><body>Placeholder</body></html>
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Z2M Debug Studio</title>
+<link rel="stylesheet" href="static/style.css">
+</head>
+<body>
+<header>
+  <h1>Z2M Debug Studio</h1>
+  <nav>
+    <button data-tab="overview" class="active">Übersicht</button>
+    <button data-tab="log">Log</button>
+    <button data-tab="map">Netzwerkkarte</button>
+    <button data-tab="devices">Geräte</button>
+    <button data-tab="import">Log importieren</button>
+  </nav>
+  <div class="status" id="conn-status">Verbinde…</div>
+</header>
+<main>
+  <section id="tab-overview" class="tab active">
+    <div class="cards" id="overview-cards"></div>
+    <div class="chart-row">
+      <canvas id="err-chart"></canvas>
+    </div>
+    <div id="problem-explanations"></div>
+  </section>
+  <section id="tab-log" class="tab">
+    <div class="toolbar">
+      <input type="search" id="log-filter" placeholder="Filter…">
+      <select id="log-level">
+        <option value="">Alle Level</option>
+        <option value="error">Error</option>
+        <option value="warning">Warning</option>
+        <option value="info">Info</option>
+        <option value="debug">Debug</option>
+      </select>
+      <select id="log-category">
+        <option value="">Alle Kategorien</option>
+      </select>
+      <button id="log-clear">Leeren</button>
+      <button id="log-export">Export</button>
+      <label>Z2M Log-Level <select id="z2m-loglevel"></select></label>
+    </div>
+    <div id="log-view" class="log-view"></div>
+  </section>
+  <section id="tab-map" class="tab">
+    <div class="toolbar">
+      <button id="map-scan">Karte scannen</button>
+      <label><input type="checkbox" id="map-weak"> Nur schwache Links</label>
+      <label><input type="checkbox" id="map-offline"> Offline zeigen</label>
+    </div>
+    <div id="network-map" class="network-map"></div>
+  </section>
+  <section id="tab-devices" class="tab">
+    <table id="devices-table">
+      <thead><tr><th>Name</th><th>IEEE</th><th>LQI</th><th>Status</th><th>Zuletzt</th><th>Meldungen</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+  <section id="tab-import" class="tab">
+    <div class="dropzone" id="dropzone">
+      <p>Z2M-Logdatei hier hineinziehen oder einfügen</p>
+      <textarea id="import-text" rows="12" placeholder="Log-Inhalt einfügen…"></textarea>
+      <button id="import-run">Analysieren</button>
+    </div>
+    <div id="import-result"></div>
+    <p class="hint">Live-Daten bleiben unberührt.</p>
+  </section>
+</main>
+
+<aside id="drawer" hidden></aside>
+<div id="toasts" aria-live="polite"></div>
+<script src="static/app.js"></script>
+</body>
+</html>
