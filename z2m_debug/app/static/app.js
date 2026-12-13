@@ -122,17 +122,17 @@ const PROBLEM_PATTERNS = [
   { re: /ROUTE_ERROR_[A-Z_]+|routing|route[_ ]error|NWK.*route|No route|route discovery|many-to-one/i, cat: 'ROUTING', label: 'Routing-Fehler', hint: 'Der Mesh-Pfad ist fehlgeschlagen oder nicht verfügbar. Router, Funkqualität und wiederholte Routenfehler prüfen.' },
   { re: /timeout|timed out|request.*timed out| watchdog/i, cat: 'TIMEOUT', label: 'Timeout', hint: 'Eine erwartete Antwort blieb aus. Funkverbindung, Router und Auslastung prüfen.' },
   { re: /interview|Interview failed|Failed to interview|configure.*reporting|bind.*failed/i, cat: 'INTERVIEW', label: 'Interview / Gerätekonfiguration', hint: 'Interview, Bind oder Reporting-Konfiguration ist fehlgeschlagen.' },
-  { re: /MQTT|mqtt.*error|MQTT publish|not connected to mqtt/i, cat: 'MQTT', label: 'MQTT-Verbindung', hint: 'Broker-Verbindung, Zugangsdaten, Basis-Topic und Publish-Fehler prüfen.' },
+  { re: /MQTT.*(error|fail|disconnect|not connected|not authorized)|(?:not connected|connection lost|publish failed).*MQTT/i, cat: 'MQTT', label: 'MQTT-Verbindungsfehler', hint: 'Nur echte Verbindungs-, Berechtigungs- oder Publish-Fehler. Normale MQTT-Nachrichten sind kein Fehler.' },
   { re: /0x0000{4,}|unknown device|not found in database|device.*not.*interviewed/i, cat: 'GHOST', label: 'Unbekanntes / nicht registriertes Gerät', hint: 'Geräteadresse ist nicht sauber in der Zigbee-Geräteliste zugeordnet.' },
-  { re: /adapter|coordinator|serial.?port|ASH.*(error|fail)|NCP.*(error|fail)|failed to start.*adapter|adapter.*(error|fail|disconnect)/i, cat: 'ADAPTER', label: 'Adapter / Coordinator', hint: 'Coordinator, Firmware, USB-Verbindung und Stromversorgung prüfen.' },
+  { re: /(?:adapter|coordinator).*(?:error|fail|disconnect|not responding)|(?:failed to start|failed to connect).*adapter|ASH.*(?:error|fail)|NCP.*(?:error|fail)/i, cat: 'ADAPTER', label: 'Adapter / Coordinator', hint: 'Coordinator, Firmware, USB-Verbindung und Stromversorgung prüfen.' },
   { re: /serial port|cannot open.*port|failed to open.*port|permission denied|ENOENT|EACCES/i, cat: 'SERIAL', label: 'Serieller Port / USB', hint: 'Seriellen Port, Gerätepfad und Zugriffsrechte prüfen.' },
   { re: /database.*(locked|malformed|corrupt)|sqlite|database.*error|failed to.*database/i, cat: 'DATABASE', label: 'Datenbankfehler', hint: 'Zigbee2MQTT-Datenbank oder Dateisystem prüfen und vor Änderungen sichern.' },
   { re: /configuration.*(invalid|error)|validation error|invalid.*config|yaml|schema/i, cat: 'CONFIG', label: 'Konfigurationsfehler', hint: 'Zigbee2MQTT-Konfiguration und Schema-validierung prüfen.' },
   { re: /unsupported|not supported|no converter|no exposes|failed to load.*definition/i, cat: 'UNSUPPORTED', label: 'Nicht unterstütztes Gerät / Feature', hint: 'Gerätedefinition, Converter und Zigbee2MQTT-Unterstützung prüfen.' },
-  { re: /device.*(announce|joined|left|removed)|interview.*started|permit join/i, cat: 'DEVICE_JOIN', label: 'Gerätebeitritt / Pairing', hint: 'Meldung zum Beitritt, Verlassen oder Pairing eines Geräts.' },
+
   { re: /OTA|firmware update|image.*block|upgrade.*failed/i, cat: 'OTA', label: 'Firmware / OTA', hint: 'OTA-Update, Firmware-Datei und Gerätezustand prüfen.' },
   { re: /authentication|not authorized|unauthorized|bad username|bad password|access denied/i, cat: 'AUTH', label: 'Authentifizierung / Berechtigung', hint: 'Zugangsdaten und Berechtigungen prüfen.' },
-  { re: /availability|offline|last_seen|device.*unavailable/i, cat: 'AVAILABILITY', label: 'Geräteverfügbarkeit', hint: 'Gerät ist offline oder meldet sich nicht zuverlässig.' },
+
 ];
 
 function categorize(line) {
@@ -306,6 +306,7 @@ function renderAll() {
 
 function renderOverview() {
   const problems = S.logs.filter(l => categorize(l));
+  const normalEvents = S.logs.filter(l => !categorize(l) && /device.*(announce|joined|left|removed)|interview.*started|permit join|mqtt publish|mqtt message|availability|last_seen/i.test(l.msg || ''));
   const byMin = {};
   for (const l of problems) {
     const key = new Date(l.ts).toISOString().slice(0, 16);
@@ -320,6 +321,7 @@ function renderOverview() {
       <div class="kpi"><div class="n" style="color:var(--err)">${errs}</div><div class="l">Errors</div></div>
       <div class="kpi"><div class="n" style="color:var(--warn)">${warns}</div><div class="l">Warnings</div></div>
       <div class="kpi"><div class="n">${problems.length}</div><div class="l">Erkannte Probleme</div></div>
+      <div class="kpi"><div class="n">${normalEvents.length}</div><div class="l">Normale Ereignisse</div></div>
       <div class="kpi"><div class="n">${devCount}</div><div class="l">Geräte</div></div>
     `;
   }
@@ -396,7 +398,7 @@ function renderLog() {
   box.innerHTML = html || '<p class="empty">' + esc(logEmptyMessage()) + '</p>';
   box.scrollTop = box.scrollHeight;
   const stat = $('#logstat');
-  if (stat) stat.textContent = `${display.length} Einträge · Puffer ${S.logs.length}`;
+  if (stat) stat.textContent = `${display.length} passende Einträge · ${lines.length} Rohmeldungen · Puffer ${S.logs.length}`;
   const sel = $('#fCat');
   if (sel && !sel.dataset.ready) {
     sel.innerHTML = '<option value="">Alle Kategorien</option>' + PROBLEM_PATTERNS.map(p => `<option value="${p.cat}">${p.label}</option>`).join('') + '<option value="ERROR">Sonstige Fehler</option><option value="WARNING">Sonstige Warnungen</option>';
@@ -678,7 +680,7 @@ function renderDiagnostics() {
     topics.innerHTML = rows.length ? '<div class="topic-list">' + rows.map(([topic,count]) => '<div><code>' + esc(topic) + '</code><b>' + count + '</b></div>').join('') + '</div>' : '<p class="empty">Noch keine MQTT-Topics empfangen.</p>';
   }
   if (hint) {
-    let advice = logEmptyMessage();
+    let advice = 'MQTT-Zähler erfassen normalen Datenverkehr. Geräte-Updates, Verfügbarkeit und Bridge-Status sind für sich genommen keine Fehler. Nur konkrete Warnungen und Fehler werden als Probleme gezählt. ';
     if (d.mqtt_connected && d.mqtt_subscribed && !d.log_topic_messages) advice += ' Zigbee2MQTT muss „mqtt“ in advanced.log_output ausgeben; aktuell: ' + (Array.isArray(d.log_output) ? d.log_output.join(', ') : 'unbekannt') + '.';
     const last = d.last_mqtt_topic ? 'Letztes MQTT-Topic: ' + d.last_mqtt_topic : 'Noch kein MQTT-Topic empfangen.';
     hint.textContent = advice + ' ' + last;
