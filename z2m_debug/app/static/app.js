@@ -326,7 +326,7 @@ function renderConflictAnalysis() {
   // Status-, Sensor-, MQTT- und beliebige Logzeilen sind keine Kandidatenbelege.
   const evidenceRules = [
     { type: 'NWK-/Adressänderung', score: 6, re: /(?:network|nwk)[ _-]?(?:network[ _-]?)?address.{0,50}(?:change|changed|new|update)|(?:change|changed|updated).{0,50}(?:network|nwk)[ _-]?address|networkAddress/i },
-    { type: 'Gerät meldet sich an (Announce)', score: 4, re: /device.{0,50}(?:announce|announced)|(?:announce|announced).{0,50}device|re-?join|joined.{0,40}(?:network|zigbee)|(?:network|zigbee).{0,40}joined/i },
+    { type: 'Gerät meldet sich an (Announce)', score: 4, re: /device.{0,80}(?:announce|announced|joined|re-?join)|(?:announce|announced).{0,50}device|re-?join|joined.{0,40}(?:network|zigbee)|(?:network|zigbee).{0,40}joined/i },
     { type: 'Gerät verlässt das Netzwerk', score: 2, re: /device.{0,50}(?:left|leave|removed)|(?:left|leave|removed).{0,50}network/i }
   ];
   const candidates = new Map();
