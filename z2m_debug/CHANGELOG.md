@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.5
+- Netzwerkkarte horizontal von links nach rechts: Coordinator links, dahinter Router- und Endgeräte-Ebenen.
+- Nur noch ein übersichtlicher Verbindungsbaum statt aller redundanten Mesh-Verbindungen.
+- Geräte auf der Karte sind antippbar und öffnen ein Detailfeld mit Name, Typ, Modell, LQI, Netzwerkadresse und IEEE.
+- Zoom/Einpassen berücksichtigt die dynamische Größe des horizontalen Layouts.
+
+
 ## 0.1.4
 - Traffic zählt Gerätemeldungen nur einmal; IEEE-Aliase werden nicht mehr als zweite Kopie des gleichen Pakets gespeichert.
 - Diagnosehinweis verwendet das tatsächlich konfigurierte MQTT-Basis-Topic.

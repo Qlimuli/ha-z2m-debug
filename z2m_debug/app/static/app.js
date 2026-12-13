@@ -401,56 +401,80 @@ function renderDevices() {
 }
 
 function buildMapPositions(nodes, links) {
-  const byId = new Map(nodes.map(n => [String(n.ieee), n]));
-  const adjacency = new Map(nodes.map(n => [String(n.ieee), new Set()]));
+  const adjacency = new Map(nodes.map(n => [String(n.ieee), []]));
   for (const link of links) {
-    const a = String(link.s || '');
-    const b = String(link.t || '');
+    const a = String(link.s || ''), b = String(link.t || '');
     if (adjacency.has(a) && adjacency.has(b)) {
-      adjacency.get(a).add(b);
-      adjacency.get(b).add(a);
+      adjacency.get(a).push({ id:b, link });
+      adjacency.get(b).push({ id:a, link });
     }
   }
   const root = nodes.find(n => String(n.type || '').toLowerCase().includes('coordinator')) || nodes[0];
-  const distance = new Map([[String(root.ieee), 0]]);
-  const queue = [String(root.ieee)];
+  const rootId = String(root.ieee);
+  const depth = new Map([[rootId,0]]);
+  const parent = new Map();
+  const parentLink = new Map();
+  const queue = [rootId];
   while (queue.length) {
     const id = queue.shift();
-    for (const next of adjacency.get(id) || []) {
-      if (!distance.has(next)) {
-        distance.set(next, distance.get(id) + 1);
-        queue.push(next);
-      }
+    const neighbours = (adjacency.get(id) || []).slice().sort((a,b) => {
+      const na = nodes.find(n => String(n.ieee) === a.id), nb = nodes.find(n => String(n.ieee) === b.id);
+      const rank = n => String(n?.type || '').toLowerCase().includes('router') ? 0 : 1;
+      return rank(na)-rank(nb) || String(na?.name || '').localeCompare(String(nb?.name || ''));
+    });
+    for (const edge of neighbours) {
+      if (depth.has(edge.id)) continue;
+      depth.set(edge.id, depth.get(id)+1);
+      parent.set(edge.id,id);
+      parentLink.set(edge.id,edge.link);
+      queue.push(edge.id);
     }
   }
-  const maxDepth = Math.max(1, ...distance.values());
+  const maxDepth = Math.max(1,...depth.values());
   const groups = new Map();
   for (const node of nodes) {
-    const id = String(node.ieee);
-    const depth = distance.has(id) ? distance.get(id) : maxDepth + 1;
-    if (!groups.has(depth)) groups.set(depth, []);
-    groups.get(depth).push(node);
+    const id = String(node.ieee), d = depth.has(id) ? depth.get(id) : maxDepth+1;
+    if (!groups.has(d)) groups.set(d,[]);
+    groups.get(d).push(node);
   }
   const positions = {};
-  const cx = 800, cy = 600;
-  for (const [depth, group] of [...groups.entries()].sort((a,b) => a[0]-b[0])) {
-    if (depth === 0) {
-      positions[String(group[0].ieee)] = { x: cx, y: cy, node: group[0] };
-      continue;
-    }
-    const radius = Math.max(depth * 170, (group.length * 82) / (Math.PI * 2));
-    group.forEach((node, i) => {
-      const angle = (i / Math.max(group.length, 1)) * Math.PI * 2 - Math.PI / 2;
-      positions[String(node.ieee)] = {
-        x: cx + Math.cos(angle) * radius,
-        y: cy + Math.sin(angle) * radius,
-        node
-      };
+  const colGap = 390, rowGap = 105, top = 100;
+  let maxRows = 1;
+  for (const group of groups.values()) maxRows = Math.max(maxRows,group.length);
+  const canvasHeight = Math.max(1200,top*2+(maxRows-1)*rowGap+160);
+  for (const [d,group] of [...groups.entries()].sort((a,b)=>a[0]-b[0])) {
+    group.sort((a,b) => {
+      const rank = n => String(n.type || '').toLowerCase().includes('router') ? 0 : String(n.type || '').toLowerCase().includes('coord') ? -1 : 1;
+      return rank(a)-rank(b) || String(a.name || '').localeCompare(String(b.name || ''));
+    });
+    const offset = (canvasHeight-(group.length-1)*rowGap)/2;
+    group.forEach((node,i) => {
+      const id=String(node.ieee);
+      positions[id]={x:130+d*colGap,y:offset+i*rowGap,node,parent:parent.get(id)||null,link:parentLink.get(id)||null,depth:d};
     });
   }
   return positions;
 }
 
+function showMapDevice(id) {
+  const point = S.mapPositions && S.mapPositions[id];
+  const panel = $('#mapDetail');
+  if (!point || !panel) return;
+  const n = point.node;
+  const dev = Object.values(S.devices || {}).find(d => String(d.ieee).toLowerCase() === String(id).toLowerCase()) || {};
+  const live = S.live[n.name] || S.live[id] || {};
+  const link = point.link || {};
+  panel.innerHTML = '<button class="map-detail-close" type="button" aria-label="Schließen">×</button>' +
+    '<strong>' + esc(n.name || deviceName(id)) + '</strong>' +
+    '<div class="map-detail-grid"><span>Gerätetyp</span><b>' + esc(n.type || '–') + '</b>' +
+    '<span>Modell</span><b>' + esc(dev.model || n.model || '–') + '</b>' +
+    '<span>Signal (LQI)</span><b>' + (link.lqi ?? live.lqi ?? '–') + '</b>' +
+    '<span>Netzwerkadresse</span><b>' + esc(dev.nwk ?? n.nwk ?? '–') + '</b>' +
+    '<span>IEEE</span><code>' + esc(id) + '</code></div>';
+  panel.hidden = false;
+  panel.querySelector('.map-detail-close')?.addEventListener('click',()=>{panel.hidden=true;});
+}
+ 
 function applyMapTransform() {
   const vp = $('#vp');
   if (!vp) return;
@@ -487,7 +511,7 @@ function fitMap() {
   let box;
   try { box = vp.getBBox(); } catch (_) { return; }
   if (!box || !box.width || !box.height) return;
-  const width = 1600, height = 1200, padding = 90;
+  const width = S.mapCanvas?.width || 1600, height = S.mapCanvas?.height || 1200, padding = 90;
   const scale = Math.max(0.035, Math.min(4, Math.min((width - padding * 2) / box.width, (height - padding * 2) / box.height)));
   S.mapView.k = scale;
   S.mapView.x = (width - box.width * scale) / 2 - box.x * scale;
@@ -497,54 +521,40 @@ function fitMap() {
 }
 
 function renderMap() {
-  const svg = $('#mapSvg');
-  const vp = $('#vp');
-  const msg = $('#mapmsg');
+  const svg=$('#mapSvg'), vp=$('#vp'), msg=$('#mapmsg');
   if (!svg || !vp) return;
-  const nodes = (S.map && S.map.nodes) || [];
-  const links = (S.map && S.map.links) || [];
+  const nodes=(S.map && S.map.nodes)||[], links=(S.map && S.map.links)||[];
   if (!nodes.length) {
-    if (msg) msg.innerHTML = '<div>Noch keine Karte vorhanden. „Karte scannen“ starten. Danach kannst du mit zwei Fingern zoomen oder die Karte verschieben.</div>';
-    vp.innerHTML = '';
-    return;
+    if(msg) msg.innerHTML='<div>Noch keine Karte vorhanden. „Karte scannen“ starten.</div>';
+    vp.innerHTML=''; return;
   }
-  if (msg) msg.innerHTML = '';
-  const maxLqi = parseInt($('#mLqi')?.value || '255', 10);
-  const showLabels = $('#mLabels')?.checked !== false;
-  const positions = buildMapPositions(nodes, links);
-  S.mapPositions = positions;
-  let markup = '';
-  for (const link of links) {
-    const a = positions[String(link.s || '')];
-    const b = positions[String(link.t || '')];
-    if (!a || !b || (link.lqi ?? 100) > maxLqi) continue;
-    const lqi = link.lqi ?? 100;
-    const color = lqi > 200 ? '#39c98a' : lqi > 100 ? '#f0b74c' : '#f06b6b';
-    markup += '<line class="link" x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '" stroke="' + color + '" stroke-width="2.2" opacity=".34" />';
+  if(msg) msg.innerHTML='';
+  const maxLqi=parseInt($('#mLqi')?.value||'255',10), showLabels=$('#mLabels')?.checked!==false;
+  const positions=buildMapPositions(nodes,links); S.mapPositions=positions;
+  const visibleLinks=[];
+  for(const [id,p] of Object.entries(positions)) {
+    if(!p.parent || !p.link || (p.link.lqi ?? 100)>maxLqi) continue;
+    const a=positions[p.parent]; if(!a) continue;
+    visibleLinks.push('<path class="link tree-link" d="M '+a.x+' '+a.y+' H '+((a.x+p.x)/2)+' V '+p.y+' H '+p.x+'" fill="none" stroke="'+((p.link.lqi??100)>200?'#39c98a':(p.link.lqi??100)>100?'#f0b74c':'#f06b6b')+'" stroke-width="3" opacity=".72"/>');
   }
-  const search = (S.mapSearch || '').toLowerCase();
-  for (const [id, point] of Object.entries(positions)) {
-    const d = point.node;
-    const name = d.name || deviceName(id);
-    const type = String(d.type || '').toLowerCase();
-    const live = S.live[name] || {};
-    const offline = live.online === false;
-    const ghost = id.toLowerCase().startsWith('0x000');
-    const match = !search || name.toLowerCase().includes(search) || id.toLowerCase().includes(search);
-    const cls = 'node ' + (type.includes('coord') ? 'coord' : type.includes('router') ? 'router' : 'end') + (offline ? ' off' : '') + (ghost ? ' ghost' : '') + (match ? '' : ' dim');
-    const shape = type.includes('coord')
-      ? '<rect class="shape" x="-13" y="-13" width="26" height="26" rx="5" fill="#5cc8ff"/>'
-      : type.includes('router')
-        ? '<circle class="shape" r="11" fill="#4cd4a0"/>'
-        : '<circle class="shape" r="8" fill="#7ea6ff"/>';
-    const label = showLabels ? '<text class="node-label" y="27" text-anchor="middle">' + esc(name.length > 22 ? name.slice(0,21) + '…' : name) + '</text>' : '';
-    markup += '<g class="' + cls + '" data-id="' + esc(id) + '" transform="translate(' + point.x + ',' + point.y + ')">' + shape + label + '<title>' + esc(name) + ' · ' + esc(id) + '</title></g>';
+  let markup=visibleLinks.join('');
+  const search=(S.mapSearch||'').toLowerCase();
+  for(const [id,p] of Object.entries(positions)) {
+    const d=p.node, name=d.name||deviceName(id), type=String(d.type||'').toLowerCase();
+    const live=S.live[name]||{}, offline=live.online===false, ghost=id.toLowerCase().startsWith('0x000');
+    const match=!search||name.toLowerCase().includes(search)||id.toLowerCase().includes(search);
+    const cls='node map-node '+(type.includes('coord')?'coord':type.includes('router')?'router':'end')+(offline?' off':'')+(ghost?' ghost':'')+(match?'':' dim');
+    const shape=type.includes('coord')?'<rect class="shape" x="-17" y="-17" width="34" height="34" rx="7"/>':type.includes('router')?'<circle class="shape" r="13"/>':'<circle class="shape" r="10"/>';
+    const label=showLabels?'<text class="node-label" x="24" y="5" text-anchor="start">'+esc(name.length>30?name.slice(0,29)+'…':name)+'</text>':'';
+    markup+='<g class="'+cls+'" data-id="'+esc(id)+'" tabindex="0" role="button" aria-label="Gerät '+esc(name)+'" transform="translate('+p.x+','+p.y+')">'+shape+label+'<title>'+esc(name)+' · '+esc(id)+' – antippen für Details</title></g>';
   }
-  vp.innerHTML = markup;
-  svg.setAttribute('viewBox', '0 0 1600 1200');
-  if (!S.mapView.fitted) fitMap();
-  else applyMapTransform();
-  if (search) focusMapSearch(search);
+  vp.innerHTML=markup;
+  const maxDepth=Math.max(1,...Object.values(positions).map(p=>p.depth||0));
+  const canvasWidth=Math.max(1600,260+maxDepth*390), canvasHeight=Math.max(1200,Math.max(...Object.values(positions).map(p=>p.y))+140);
+  S.mapCanvas={width:canvasWidth,height:canvasHeight};
+  svg.setAttribute('viewBox','0 0 '+canvasWidth+' '+canvasHeight);
+  if(!S.mapView.fitted) fitMap(); else applyMapTransform();
+  if(search) focusMapSearch(search);
 }
 
 function focusMapSearch(search) {
@@ -646,6 +656,7 @@ function initMapEvents() {
   const svg = $('#mapSvg');
   const pointers = new Map();
   let gesture = null;
+  let tapCandidate = null;
   const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
   const midpoint = (a,b) => ({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
 
@@ -669,6 +680,8 @@ function initMapEvents() {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
     svg.setPointerCapture(event.pointerId);
     pointers.set(event.pointerId, svgPoint(event.clientX,event.clientY));
+    const nodeTarget=event.target?.closest?.('.map-node');
+    tapCandidate=nodeTarget ? {id:nodeTarget.getAttribute('data-id'),start:svgPoint(event.clientX,event.clientY),moved:false} : null;
     if (pointers.size >= 2) {
       const pts = [...pointers.values()].slice(0,2);
       const mid = midpoint(pts[0],pts[1]);
@@ -690,6 +703,7 @@ function initMapEvents() {
   svg.addEventListener('pointermove', event => {
     if (!pointers.has(event.pointerId)) return;
     pointers.set(event.pointerId,svgPoint(event.clientX,event.clientY));
+    if(tapCandidate && distance(tapCandidate.start,pointers.get(event.pointerId))>8) tapCandidate.moved=true;
     if (pointers.size >= 2) {
       const pts=[...pointers.values()].slice(0,2);
       const mid=midpoint(pts[0],pts[1]);
@@ -713,12 +727,14 @@ function initMapEvents() {
   });
 
   const finishPointer = event => {
+    if(tapCandidate && !tapCandidate.moved && pointers.size===1 && event.type==='pointerup') showMapDevice(tapCandidate.id);
+    if(event.type==='pointerup' && tapCandidate && tapCandidate.moved) tapCandidate=null;
     pointers.delete(event.pointerId);
     if (pointers.size===1) {
       const [id,point]=[...pointers.entries()][0];
       gesture={type:'pan',pointerId:id,start:point,view:{...S.mapView}};
     } else if (!pointers.size) {
-      gesture=null;
+      gesture=null; tapCandidate=null;
       svg.classList.remove('panning');
     } else {
       gesture=null;

@@ -321,3 +321,26 @@ td code, .device-card-ieee code { font:11px/1.4 var(--mono); overflow-wrap:anywh
   .map-toolbar #bScan { grid-column:span 1; }
   .map-toolbar #scanInfo { grid-column:span 2; }
 }
+
+
+/* 0.1.5 – horizontal, selectable mesh map */
+#mapwrap { position:relative; overflow:hidden; }
+#mapSvg { overflow:visible; }
+.map-node { cursor:pointer; pointer-events:all; }
+.map-node .shape { stroke:var(--panel); stroke-width:3px; transition:stroke-width .12s,filter .12s; }
+.map-node:hover .shape, .map-node:focus .shape { stroke:#fff; stroke-width:5px; filter:drop-shadow(0 0 7px rgba(92,200,255,.8)); }
+.map-node:focus { outline:none; }
+.node-label { font-size:17px; font-weight:600; }
+.tree-link { pointer-events:none; }
+.map-detail { position:absolute; z-index:5; left:12px; right:12px; bottom:12px; max-width:440px; padding:15px; border:1px solid var(--line); border-radius:14px; background:rgba(22,35,57,.97); box-shadow:0 12px 35px rgba(0,0,0,.4); }
+.map-detail[hidden] { display:none; }
+.map-detail > strong { display:block; padding-right:34px; font-size:16px; overflow-wrap:anywhere; }
+.map-detail-close { position:absolute; right:8px; top:7px; width:34px; height:34px; border:0; border-radius:9px; font-size:24px; }
+.map-detail-grid { display:grid; grid-template-columns:minmax(110px,.7fr) minmax(0,1.3fr); gap:7px 12px; margin-top:12px; font-size:12px; }
+.map-detail-grid span { color:var(--muted); }
+.map-detail-grid b,.map-detail-grid code { min-width:0; overflow-wrap:anywhere; text-align:right; }
+@media(max-width:700px) {
+  #mapwrap { height:66svh; min-height:420px; }
+  .node-label { font-size:18px; stroke-width:6px; }
+  .map-detail { left:8px; right:8px; bottom:8px; }
+}
