@@ -8,65 +8,94 @@
 </head>
 <body>
 <header>
-  <h1>Z2M Debug Studio</h1>
-  <nav>
-    <button data-tab="overview" class="active">Übersicht</button>
-    <button data-tab="log">Log</button>
-    <button data-tab="map">Netzwerkkarte</button>
-    <button data-tab="devices">Geräte</button>
-    <button data-tab="import">Log importieren</button>
-  </nav>
-  <div class="status" id="conn-status">Verbinde…</div>
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 34 34" aria-hidden="true">
+      <circle cx="17" cy="17" r="3.2" fill="#5cc8ff"/>
+      <g fill="none" stroke="#5cc8ff" stroke-width="2" stroke-linecap="round">
+        <path d="M10.5 10.5a9.2 9.2 0 0 0 0 13"/><path d="M23.5 10.5a9.2 9.2 0 0 1 0 13"/>
+        <path d="M6.2 6.2a15.3 15.3 0 0 0 0 21.6" opacity=".55"/><path d="M27.8 6.2a15.3 15.3 0 0 1 0 21.6" opacity=".55"/>
+      </g>
+    </svg>
+    <div><h1>Z2M Debug Studio</h1><small id="sub">Verbinde …</small></div>
+  </div>
+  <div class="chips">
+    <span class="chip" id="chipSrc" hidden></span>
+    <span class="chip" id="chipBridge">Zigbee2MQTT</span>
+    <span class="chip" id="chipWs">Oberfläche</span>
+  </div>
 </header>
+
+<nav id="tabs" role="tablist">
+  <button class="tabbtn on" data-tab="overview" role="tab">Übersicht</button>
+  <button class="tabbtn" data-tab="log" role="tab">Log</button>
+  <button class="tabbtn" data-tab="map" role="tab">Netzwerkkarte</button>
+  <button class="tabbtn" data-tab="devices" role="tab">Geräte</button>
+  <button class="tabbtn" data-tab="import" role="tab">Log importieren</button>
+</nav>
+
 <main>
-  <section id="tab-overview" class="tab active">
-    <div class="cards" id="overview-cards"></div>
-    <div class="chart-row">
-      <canvas id="err-chart"></canvas>
+  <section class="tab on" id="tab-overview">
+    <div class="kpis" id="kpis"></div>
+    <div class="grid2">
+      <div>
+        <div class="card"><h2 id="chartTitle">Probleme pro Minute</h2><div id="chart"></div></div>
+        <div class="card"><h2>Auffällige Geräte <small>nach Anzahl der Meldungen</small></h2><div id="topdev"></div></div>
+      </div>
+      <div class="card"><h2>Was das Log sagt</h2><div id="cats"></div></div>
     </div>
-    <div id="problem-explanations"></div>
   </section>
-  <section id="tab-log" class="tab">
+
+  <section class="tab flex" id="tab-log">
     <div class="toolbar">
-      <input type="search" id="log-filter" placeholder="Filter…">
-      <select id="log-level">
-        <option value="">Alle Level</option>
-        <option value="error">Error</option>
-        <option value="warning">Warning</option>
-        <option value="info">Info</option>
-        <option value="debug">Debug</option>
-      </select>
-      <select id="log-category">
-        <option value="">Alle Kategorien</option>
-      </select>
-      <button id="log-clear">Leeren</button>
-      <button id="log-export">Export</button>
-      <label>Z2M Log-Level <select id="z2m-loglevel"></select></label>
+      <div class="lvl-toggle" id="lvls"></div>
+      <select id="fCat" aria-label="Kategorie"></select>
+      <input type="search" id="fQ" placeholder="Suchen (Text, Gerät, IEEE)" size="26">
+      <label><input type="checkbox" id="fGroup" checked> Gleiche bündeln</label>
+      <span class="sp"></span>
+      <label title="Wird in Zigbee2MQTT dauerhaft gesetzt">Z2M-Log-Level
+        <select id="fLevel"><option value="">–</option><option>error</option><option>warning</option><option>info</option><option>debug</option></select>
+      </label>
+      <button id="bPause">Pause</button>
+      <button id="bExport">Exportieren</button>
+      <button id="bClear">Leeren</button>
     </div>
-    <div id="log-view" class="log-view"></div>
+    <div id="logbox"></div>
+    <div class="logstat" id="logstat"></div>
   </section>
-  <section id="tab-map" class="tab">
+
+  <section class="tab flex" id="tab-map">
     <div class="toolbar">
-      <button id="map-scan">Karte scannen</button>
-      <label><input type="checkbox" id="map-weak"> Nur schwache Links</label>
-      <label><input type="checkbox" id="map-offline"> Offline zeigen</label>
+      <button class="primary" id="bScan">Karte scannen</button>
+      <span id="scanInfo" class="chip plain"></span>
+      <span class="sp"></span>
+      <label>Nur Verbindungen bis LQI <input type="range" id="mLqi" min="0" max="255" value="255"> <b id="mLqiV">255</b></label>
+      <label><input type="checkbox" id="mLabels" checked> Namen</label>
+      <input type="search" id="mFind" placeholder="Gerät finden" size="16">
+      <button id="bFit">Einpassen</button>
     </div>
-    <div id="network-map" class="network-map"></div>
-  </section>
-  <section id="tab-devices" class="tab">
-    <table id="devices-table">
-      <thead><tr><th>Name</th><th>IEEE</th><th>LQI</th><th>Status</th><th>Zuletzt</th><th>Meldungen</th></tr></thead>
-      <tbody></tbody>
-    </table>
-  </section>
-  <section id="tab-import" class="tab">
-    <div class="dropzone" id="dropzone">
-      <p>Z2M-Logdatei hier hineinziehen oder einfügen</p>
-      <textarea id="import-text" rows="12" placeholder="Log-Inhalt einfügen…"></textarea>
-      <button id="import-run">Analysieren</button>
+    <div id="mapwrap">
+      <svg id="mapSvg" aria-label="Zigbee-Netzwerkkarte"><g id="vp"></g></svg>
+      <div class="mapmsg" id="mapmsg"></div>
+      <div class="legend">
+        <div>Signalqualität (LQI)</div><div class="grad"></div><div class="sc"><span>0</span><span>128</span><span>255</span></div>
+        <div>■ Coordinator &nbsp; ● Router &nbsp; • Endgerät &nbsp; <span style="color:var(--ghost)">◍ Geisterknoten</span></div>
+      </div>
     </div>
-    <div id="import-result"></div>
-    <p class="hint">Live-Daten bleiben unberührt.</p>
+  </section>
+
+  <section class="tab" id="tab-devices">
+    <div class="toolbar"><input type="search" id="dQ" placeholder="Gerät suchen" size="26"><span class="sp"></span><span id="dInfo" class="chip plain"></span></div>
+    <div class="card" style="padding:0 0 4px"><table id="dtable"></table></div>
+  </section>
+
+  <section class="tab" id="tab-import">
+    <div class="card">
+      <h2>Log-Datei analysieren</h2>
+      <div class="drop" id="drop">Z2M-Logdatei hierher ziehen oder <a id="pick">auswählen</a><input type="file" id="file" hidden accept=".log,.txt,text/plain"></div>
+      <textarea id="paste" placeholder="… oder Log-Auszug hier einfügen"></textarea>
+      <p><button class="primary" id="bParse">Analysieren</button></p>
+      <p class="empty" style="padding:0">Unterstützt das Dateiformat von Zigbee2MQTT (<code>[2026-12-13 10:00:00] info: z2m: …</code>) und Konsolen-Ausgaben. Die Analyse nutzt dieselben Regeln wie das Live-Log; die Live-Daten bleiben unberührt.</p>
+    </div>
   </section>
 </main>
 
