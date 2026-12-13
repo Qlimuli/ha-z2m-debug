@@ -130,7 +130,9 @@ const PROBLEM_PATTERNS = [
   { re: /configuration.*(invalid|error)|validation error|invalid.*config|yaml|schema/i, cat: 'CONFIG', label: 'Konfigurationsfehler', hint: 'Zigbee2MQTT-Konfiguration und Schema-validierung prüfen.' },
   { re: /unsupported|not supported|no converter|no exposes|failed to load.*definition/i, cat: 'UNSUPPORTED', label: 'Nicht unterstütztes Gerät / Feature', hint: 'Gerätedefinition, Converter und Zigbee2MQTT-Unterstützung prüfen.' },
 
-  { re: /OTA|firmware update|image.*block|upgrade.*failed/i, cat: 'OTA', label: 'Firmware / OTA', hint: 'OTA-Update, Firmware-Datei und Gerätezustand prüfen.' },
+  // OTA nur bei tatsächlichen fehlgeschlagenen/abgebrochenen Firmware-Vorgängen markieren.
+  // Reine MQTT-Payloads wie update_available:false, state:idle oder OTA-Check-Antworten sind normal.
+  { re: /(?:OTA|firmware(?: update)?|image block|firmware upgrade).{0,120}(?:failed|failure|error|aborted|timeout|timed out|unsuccessful)|(?:failed|failure|error|aborted|timeout|timed out|unsuccessful).{0,120}(?:OTA|firmware(?: update)?|image block|firmware upgrade)/i, cat: 'OTA', label: 'Firmware / OTA', hint: 'Ein Firmware-/OTA-Vorgang ist fehlgeschlagen oder wurde abgebrochen. Originalmeldung und Gerätezustand prüfen.' },
   { re: /authentication|not authorized|unauthorized|bad username|bad password|access denied/i, cat: 'AUTH', label: 'Authentifizierung / Berechtigung', hint: 'Zugangsdaten und Berechtigungen prüfen.' },
 
 ];
