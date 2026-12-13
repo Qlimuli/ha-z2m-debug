@@ -16,13 +16,13 @@ automatisch vom Supervisor.
 
 | Bereich | Inhalt |
 |---|---|
-| Übersicht | Fehler/Warnungen, Funk- und Routing-Probleme pro Minute, auffällige Geräte, Erklärung und Abhilfe je Fehlerart |
+| Übersicht | Fehler/Warnungen, Funk- und Routing-Probleme pro Minute, auffällige Geräte, Erklärung und Abhilfe je Fehlerart; Detailanalyse für Zigbee-Adresskonflikte mit Zeitverlauf und vorsichtig ermittelten Prüfkandidaten |
 | Log | Live-Log mit Level-/Kategorie-/Textfilter, gleiche Meldungen gebündelt, Gerät pro Zeile anklickbar, Export, Umschalten des Z2M-Log-Levels |
 | Netzwerkkarte | Mesh als Graph: Farbe = LQI (live aus den Gerätemeldungen), Offline-Geräte gestrichelt, Geisterknoten (`0x000…`) violett, rote Zähler für Log-Meldungen je Gerät, Filter für schwache Verbindungen |
 | Geräte | Sortierbare Tabelle mit LQI, Status, zuletzt gesehen und Meldungen |
 | Log importieren | Z2M-Logdatei hineinziehen oder einfügen – gleiche Analyse wie live |
 
-### Erkannte Problemarten
+### Adresskonflikt-Analyse\n\nDie Analyse zählt `ROUTE_ERROR_ADDRESS_CONFLICT`-Meldungen, zeigt den Zeitraum und sucht nach Geräten, zu denen im Umfeld von zwei Minuten weitere Logereignisse vorliegen. Diese Geräte werden ausdrücklich nur als Prüfkandidaten angezeigt. Die Meldung `for "0"` benennt kein Gerät: `0x0000` ist die Coordinator-Netzwerkadresse. Ohne zusätzliche zeitnahe Logs lässt sich der Verursacher nicht zuverlässig bestimmen.\n\n### Erkannte Problemarten
 
 Routing-Fehler, fehlende Bestätigung (`MAC_NO_ACK`), Funkkanal belegt (`CHANNEL_ACCESS_FAILURE`), Zustellung fehlgeschlagen,
 Timeouts, Adapter-/Coordinator-Meldungen, Interview-/Konfigurationsfehler, MQTT-Probleme und Geisterknoten.
