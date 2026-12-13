@@ -677,7 +677,9 @@ function renderDiagnostics() {
   const topics = $('#diagTopics');
   if (topics) {
     const rows = Object.entries(d.topic_counts || {}).sort((a,b)=>b[1]-a[1]).slice(0,8);
-    topics.innerHTML = rows.length ? '<div class="topic-list">' + rows.map(([topic,count]) => '<div><code>' + esc(topic) + '</code><b>' + count + '</b></div>').join('') + '</div>' : '<p class="empty">Noch keine MQTT-Topics empfangen.</p>';
+    const groups = d.mqtt_topic_groups || {};
+    const summary = '<div class="mqtt-groups"><div><b>' + (groups.device_state || 0) + '</b><span>Geräte-Updates</span></div><div><b>' + (groups.bridge || 0) + '</b><span>Bridge / System</span></div><div><b>' + (groups.availability || 0) + '</b><span>Verfügbarkeit</span></div><div><b>' + (groups.commands || 0) + '</b><span>Befehle</span></div></div>';
+    topics.innerHTML = summary + (rows.length ? '<details class="topic-details"><summary>Top MQTT-Topics anzeigen</summary><div class="topic-list">' + rows.map(([topic,count]) => '<div><code>' + esc(topic) + '</code><b>' + count + '</b></div>').join('') + '</div></details>' : '<p class="empty">Noch keine MQTT-Topics empfangen.</p>');
   }
   if (hint) {
     let advice = 'MQTT-Zähler erfassen normalen Datenverkehr. Geräte-Updates, Verfügbarkeit und Bridge-Status sind für sich genommen keine Fehler. Nur konkrete Warnungen und Fehler werden als Probleme gezählt. ';
