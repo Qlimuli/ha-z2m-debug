@@ -1,1 +1,422 @@
-PLACEHOLDER
+#!/usr/bin/env python3
+"""Z2M Debug Studio – Backend.\n\nMQTT → State (Logs, Geräte, Live-LQI, Traffic, Probleme) → WebSocket an die UI.\n"""
+import asyncio
+import json
+import logging
+import os
+import re
+import time
+from collections import deque, defaultdict
+from pathlib import Path
+
+import paho.mqtt.client as mqtt
+from aiohttp import ClientSession, web
+
+logging.basicConfig(level=logging.INFO, format="[%(asctime)s] %(levelname)s: %(message)s", datefmt="%H:%M:%S")
+log = logging.getLogger("z2m-debug")
+
+OPT_FILE = Path(os.environ.get("OPTIONS_FILE", "/data/options.json"))
+OPT = json.loads(OPT_FILE.read_text()) if OPT_FILE.exists() else {}
+BASE = (OPT.get("base_topic") or "zigbee2mqtt").strip("/")
+LOG_BUFFER = int(OPT.get("log_buffer") or 5000)
+MAP_ROUTES = bool(OPT.get("map_include_routes", False))
+PORT = int(os.environ.get("PORT", "8099"))
+STATIC = Path(__file__).parent / "static"
+MAP_FILE = Path(os.environ.get("MAP_FILE", "/data/lastmap.json"))
+SCAN_TIMEOUT = 20 * 60
+INGRESS_IPS = {"172.30.32.2", "127.0.0.1", "::1"}
+
+MQTT = None
+OUT = None
+
+PROBLEM_RES = [
+    (re.compile(r"MAC_NO_ACK|no ack|NoACK|NO_ACK", re.I), "MAC_NO_ACK"),
+    (re.compile(r"CHANNEL_ACCESS_FAILURE|channel access", re.I), "CHANNEL_ACCESS"),
+    (re.compile(r"delivery failed|Failed to deliver|APS.*fail|Transmission failure", re.I), "DELIVERY"),
+    (re.compile(r"routing|route error|NWK.*route|No route|route discovery", re.I), "ROUTING"),
+    (re.compile(r"timeout|timed out", re.I), "TIMEOUT"),
+    (re.compile(r"interview|Interview failed", re.I), "INTERVIEW"),
+    (re.compile(r"MQTT|mqtt.*error", re.I), "MQTT"),
+    (re.compile(r"0x0000{4,}|unknown device|not found in database", re.I), "GHOST"),
+    (re.compile(r"adapter|coordinator|zh:ezsp|zh:zstack|zh:deconz", re.I), "ADAPTER"),
+]
+IEEE_RE = re.compile(r"\\b(0x[0-9a-fA-F]{16})\\b")
+NAME_HINT_RE = re.compile(r"'([^']{2,40})'|\"([^\"]{2,40})\"")
+
+class State:
+    def __init__(self):
+        self.logs = deque(maxlen=LOG_BUFFER)
+        self.devices = {}
+        self.live = {}
+        self.traffic = defaultdict(lambda: {"msgs": 0, "bytes": 0, "last_ts": 0, "keys": {}, "problems": defaultdict(int)})
+        self.name_to_ieee = {}
+        self.ieee_to_name = {}
+        self.dirty = set()
+        self.map = None
+        self.bridge = {"state": "unknown", "version": None, "coordinator": None, "log_level": None, "mqtt": False}
+        self.scan = {"running": False, "since": None}
+        self.clients = set()
+        self.started = time.time()
+
+S = State()
+
+def now_ms():
+    return int(time.time() * 1000)
+
+def jload(raw):
+    try:
+        if isinstance(raw, (bytes, bytearray)):
+            raw = raw.decode("utf-8", errors="replace")
+        return json.loads(raw)
+    except Exception:
+        return None
+
+def push_bridge():
+    if OUT:
+        OUT.put_nowait({"t": "bridge", "d": S.bridge})
+
+def tag_problem(msg):
+    for rx, cat in PROBLEM_RES:
+        if rx.search(msg or ""):
+            return cat
+    return None
+
+def extract_device_refs(text):
+    refs = set()
+    for m in IEEE_RE.finditer(text or ""):
+        refs.add(m.group(1).lower())
+    for m in NAME_HINT_RE.finditer(text or ""):
+        refs.add((m.group(1) or m.group(2) or "").strip())
+    return refs
+
+def bump_traffic(key, size=0, payload=None, problem=None):
+    if not key:
+        return
+    t = S.traffic[key]
+    t["msgs"] += 1
+    t["bytes"] += max(0, size)
+    t["last_ts"] = now_ms()
+    if payload and isinstance(payload, dict):
+        for k in payload.keys():
+            if str(k).startswith("_"):
+                continue
+            t["keys"][k] = t["keys"].get(k, 0) + 1
+    if problem:
+        t["problems"][problem] += 1
+
+def traffic_snapshot():
+    out = {}
+    for k, v in S.traffic.items():
+        out[k] = {"msgs": v["msgs"], "bytes": v["bytes"], "last_ts": v["last_ts"],
+                  "keys": dict(sorted(v["keys"].items(), key=lambda x: -x[1])[:12]),
+                  "problems": dict(v["problems"])}
+    return out
+
+def slim_map(v):
+    nodes = []
+    for n in v.get("nodes", []):
+        nodes.append({"ieee": n.get("ieeeAddr"), "name": n.get("friendlyName"), "type": n.get("type"),
+                      "nwk": n.get("networkAddress"), "failed": n.get("failed") or [],
+                      "last": n.get("lastSeen"), "model": (n.get("definition") or {}).get("model")})
+    links = []
+    for l in v.get("links", []):
+        links.append({"s": l.get("sourceIeeeAddr") or (l.get("source") or {}).get("ieeeAddr"),
+                      "t": l.get("targetIeeeAddr") or (l.get("target") or {}).get("ieeeAddr"),
+                      "lqi": l.get("lqi", l.get("linkquality")), "depth": l.get("depth"),
+                      "rel": l.get("relationship"), "routes": len(l.get("routes") or [])})
+    return {"ts": now_ms(), "nodes": nodes, "links": links}
+
+def handle(topic, raw):
+    if not topic.startswith(BASE + "/"):
+        return
+    rel = topic[len(BASE) + 1:]
+    size = len(raw) if raw is not None else 0
+    if rel == "bridge/logging":
+        d = jload(raw)
+        if isinstance(d, dict):
+            msg = str(d.get("message", ""))
+            level = str(d.get("level", "info")).lower()
+            problem = tag_problem(msg)
+            e = {"ts": now_ms(), "level": level, "ns": d.get("namespace") or "z2m", "msg": msg,
+                 "problem": problem, "devices": list(extract_device_refs(msg))}
+            S.logs.append(e)
+            if problem:
+                for ref in e["devices"]:
+                    bump_traffic(ref, problem=problem)
+            if OUT:
+                OUT.put_nowait({"t": "log", "e": e})
+    elif rel == "bridge/state":
+        d = jload(raw)
+        if isinstance(d, dict):
+            S.bridge["state"] = d.get("state")
+        elif isinstance(raw, (bytes, bytearray)):
+            S.bridge["state"] = raw.decode(errors="ignore").strip() or "unknown"
+        else:
+            S.bridge["state"] = str(raw or "unknown")
+        push_bridge()
+    elif rel == "bridge/info":
+        d = jload(raw)
+        if isinstance(d, dict):
+            S.bridge["version"] = d.get("version")
+            S.bridge["coordinator"] = (d.get("coordinator") or {}).get("type")
+            S.bridge["log_level"] = ((d.get("config") or {}).get("advanced") or {}).get("log_level")
+            push_bridge()
+    elif rel == "bridge/devices":
+        d = jload(raw)
+        if isinstance(d, list):
+            devs = {}
+            S.name_to_ieee.clear()
+            S.ieee_to_name.clear()
+            for x in d:
+                ieee = x.get("ieee_address")
+                if not ieee:
+                    continue
+                df = x.get("definition") or {}
+                name = x.get("friendly_name") or ieee
+                devs[ieee] = {"ieee": ieee, "name": name, "type": x.get("type"), "nwk": x.get("network_address"),
+                              "model": df.get("model"), "vendor": df.get("vendor"), "desc": df.get("description"),
+                              "power": x.get("power_source"), "supported": x.get("supported"), "disabled": x.get("disabled"),
+                              "interview": x.get("interview_state") or ("SUCCESSFUL" if x.get("interview_completed") else "PENDING")}
+                S.name_to_ieee[name] = ieee
+                S.ieee_to_name[ieee.lower()] = name
+            S.devices = devs
+            if OUT:
+                OUT.put_nowait({"t": "devices", "d": devs})
+    elif rel == "bridge/response/networkmap":
+        d = jload(raw)
+        S.scan = {"running": False, "since": None}
+        if isinstance(d, dict) and d.get("status") == "ok":
+            S.map = slim_map((d.get("data") or {}).get("value") or {})
+            try:
+                MAP_FILE.write_text(json.dumps(S.map))
+            except Exception as err:
+                log.warning("Karte konnte nicht gespeichert werden: %s", err)
+            if OUT:
+                OUT.put_nowait({"t": "map", "d": S.map})
+        else:
+            err = d.get("error") if isinstance(d, dict) else str(raw)[:200]
+            if OUT:
+                OUT.put_nowait({"t": "toast", "level": "error", "msg": f"Netzwerkkarte fehlgeschlagen: {err}"})
+        if OUT:
+            OUT.put_nowait({"t": "scan", "d": S.scan})
+    elif rel.startswith("bridge/"):
+        return
+    elif rel.endswith("/availability"):
+        name = rel[:-len("/availability")]
+        d = jload(raw)
+        if isinstance(d, dict):
+            st = d.get("state")
+        elif isinstance(raw, (bytes, bytearray)):
+            st = raw.decode(errors="ignore").strip()
+        else:
+            st = str(raw)
+        L = S.live.setdefault(name, {})
+        L["online"] = st == "online"
+        S.dirty.add(name)
+        bump_traffic(name, size=size)
+    elif rel.endswith(("/set", "/get")) or "/set/" in rel or "/get/" in rel:
+        return
+    else:
+        name = rel.split("/")[0]
+        d = jload(raw)
+        L = S.live.setdefault(name, {})
+        L["seen"] = now_ms()
+        L["msg_count"] = L.get("msg_count", 0) + 1
+        if isinstance(d, dict):
+            if isinstance(d.get("linkquality"), (int, float)):
+                L["lqi"] = d["linkquality"]
+            if isinstance(d.get("battery"), (int, float)):
+                L["batt"] = d["battery"]
+            sample = {k: v for k, v in d.items() if not str(k).startswith("_")}
+            L["last_keys"] = list(sample.keys())[:20]
+            try:
+                encoded = json.dumps(sample, default=str)
+                L["last_payload"] = json.loads(encoded[:1500]) if len(encoded) > 1500 else sample
+            except Exception:
+                L["last_payload"] = None
+            bump_traffic(name, size=size, payload=sample)
+            ieee = S.name_to_ieee.get(name)
+            if ieee:
+                bump_traffic(ieee, size=size, payload=sample)
+        else:
+            bump_traffic(name, size=size)
+        S.dirty.add(name)
+
+def set_mqtt(ok):
+    S.bridge["mqtt"] = ok
+    push_bridge()
+
+async def mqtt_credentials():
+    if OPT.get("mqtt_host"):
+        return {"host": OPT["mqtt_host"], "port": int(OPT.get("mqtt_port") or 1883),
+                "username": OPT.get("mqtt_username") or None, "password": OPT.get("mqtt_password") or None, "ssl": False}
+    token = os.environ.get("SUPERVISOR_TOKEN")
+    if not token:
+        raise RuntimeError("Kein SUPERVISOR_TOKEN und kein MQTT-Host konfiguriert")
+    async with ClientSession() as s:
+        async with s.get("http://supervisor/services/mqtt", headers={"Authorization": f"Bearer {token}"}) as r:
+            r.raise_for_status()
+            d = (await r.json())["data"]
+    return {"host": d["host"], "port": int(d["port"]), "username": d.get("username"),
+            "password": d.get("password"), "ssl": bool(d.get("ssl"))}
+
+def start_mqtt(loop, c):
+    try:
+        client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="z2m-debug-studio")
+    except AttributeError:
+        client = mqtt.Client(client_id="z2m-debug-studio")
+    if c["username"]:
+        client.username_pw_set(c["username"], c["password"])
+    if c["ssl"]:
+        client.tls_set()
+        client.tls_insecure_set(True)
+    def on_connect(cl, userdata, flags, rc, *a):
+        failed = rc.is_failure if hasattr(rc, "is_failure") else rc != 0
+        if failed:
+            log.error("MQTT-Verbindung abgelehnt: %s", rc)
+            return
+        log.info("MQTT verbunden, abonniere %s/#", BASE)
+        cl.subscribe(f"{BASE}/#")
+        loop.call_soon_threadsafe(set_mqtt, True)
+    def on_disconnect(cl, userdata, *a):
+        log.warning("MQTT getrennt")
+        loop.call_soon_threadsafe(set_mqtt, False)
+    def on_message(cl, userdata, msg):
+        loop.call_soon_threadsafe(handle, msg.topic, msg.payload)
+    client.on_connect = on_connect
+    client.on_disconnect = on_disconnect
+    client.on_message = on_message
+    client.reconnect_delay_set(1, 30)
+    client.connect_async(c["host"], c["port"], keepalive=60)
+    client.loop_start()
+    return client
+
+async def broadcast(msg):
+    data = json.dumps(msg, separators=(",", ":"), default=str)
+    for ws in list(S.clients):
+        try:
+            await ws.send_str(data)
+        except Exception:
+            S.clients.discard(ws)
+
+async def pump():
+    while True:
+        msg = await OUT.get()
+        if S.clients:
+            await broadcast(msg)
+
+async def flusher():
+    tick = 0
+    while True:
+        await asyncio.sleep(1)
+        tick += 1
+        if S.dirty:
+            d = {n: S.live[n] for n in S.dirty if n in S.live}
+            S.dirty.clear()
+            OUT.put_nowait({"t": "live", "d": d})
+        if tick % 5 == 0:
+            OUT.put_nowait({"t": "traffic", "d": traffic_snapshot(), "uptime": int(time.time() - S.started)})
+        if S.scan["running"] and time.time() - (S.scan["since"] or 0) > SCAN_TIMEOUT:
+            S.scan = {"running": False, "since": None}
+            OUT.put_nowait({"t": "scan", "d": S.scan})
+            OUT.put_nowait({"t": "toast", "level": "error", "msg": "Netzwerkkarte: keine Antwort nach 20 Minuten"})
+
+async def mqtt_task():
+    global MQTT
+    while True:
+        try:
+            c = await mqtt_credentials()
+            log.info("MQTT-Ziel: %s:%s", c["host"], c["port"])
+            loop = asyncio.get_running_loop()
+            MQTT = start_mqtt(loop, c)
+            return
+        except Exception as e:
+            log.error("MQTT-Setup fehlgeschlagen: %s – Retry in 10s", e)
+            await asyncio.sleep(10)
+
+@web.middleware
+async def ingress_only(request, handler):
+    peer = request.remote
+    if peer not in INGRESS_IPS and not str(peer or "").startswith("172.30."):
+        return web.Response(status=403, text="Nur über Home Assistant Ingress erreichbar")
+    return await handler(request)
+
+async def index(request):
+    return web.FileResponse(STATIC / "index.html")
+
+async def ws_handler(request):
+    ws = web.WebSocketResponse(heartbeat=30)
+    await ws.prepare(request)
+    await ws.send_str(json.dumps({
+        "t": "init", "logs": list(S.logs), "devices": S.devices, "live": S.live,
+        "map": S.map, "bridge": S.bridge, "scan": S.scan, "buffer": LOG_BUFFER,
+        "traffic": traffic_snapshot(), "uptime": int(time.time() - S.started),
+    }, separators=(",", ":"), default=str))
+    S.clients.add(ws)
+    try:
+        async for msg in ws:
+            if msg.type != web.WSMsgType.TEXT:
+                continue
+            try:
+                json.loads(msg.data)
+            except Exception:
+                pass
+    finally:
+        S.clients.discard(ws)
+    return ws
+
+async def api_scan(request):
+    if not S.bridge["mqtt"] or MQTT is None:
+        return web.json_response({"ok": False, "error": "MQTT nicht verbunden"}, status=503)
+    if S.scan["running"]:
+        return web.json_response({"ok": False, "error": "Ein Scan läuft bereits"}, status=409)
+    S.scan = {"running": True, "since": time.time()}
+    MQTT.publish(f"{BASE}/bridge/request/networkmap", json.dumps({"type": "raw", "routes": MAP_ROUTES}))
+    OUT.put_nowait({"t": "scan", "d": S.scan})
+    return web.json_response({"ok": True})
+
+async def api_loglevel(request):
+    body = await request.json()
+    lvl = body.get("level")
+    if lvl not in ("debug", "info", "warning", "error"):
+        return web.json_response({"ok": False, "error": "Ungültiges Log-Level"}, status=400)
+    if not S.bridge["mqtt"] or MQTT is None:
+        return web.json_response({"ok": False, "error": "MQTT nicht verbunden"}, status=503)
+    MQTT.publish(f"{BASE}/bridge/request/options", json.dumps({"options": {"advanced": {"log_level": lvl}}))
+    return web.json_response({"ok": True})
+
+async def api_traffic(request):
+    return web.json_response({"ok": True, "traffic": traffic_snapshot(), "uptime": int(time.time() - S.started)})
+
+async def on_startup(app):
+    global OUT
+    OUT = asyncio.Queue()
+    if MAP_FILE.exists():
+        try:
+            S.map = json.loads(MAP_FILE.read_text())
+        except Exception:
+            pass
+    app["tasks"] = [asyncio.create_task(pump()), asyncio.create_task(flusher()), asyncio.create_task(mqtt_task())]
+
+async def on_cleanup(app):
+    for t in app.get("tasks", []):
+        t.cancel()
+    if MQTT:
+        MQTT.loop_stop()
+        MQTT.disconnect()
+
+def make_app():
+    app = web.Application(middlewares=[ingress_only])
+    app.router.add_get("/", index)
+    app.router.add_get("/ws", ws_handler)
+    app.router.add_post("/api/scan", api_scan)
+    app.router.add_post("/api/loglevel", api_loglevel)
+    app.router.add_get("/api/traffic", api_traffic)
+    app.router.add_static("/static", STATIC, show_index=False)
+    app.on_startup.append(on_startup)
+    app.on_cleanup.append(on_cleanup)
+    return app
+
+if __name__ == "__main__":
+    log.info("Basis-Topic: %s, Log-Puffer: %d", BASE, LOG_BUFFER)
+    web.run_app(make_app(), host="0.0.0.0", port=PORT, print=None, access_log=None)
