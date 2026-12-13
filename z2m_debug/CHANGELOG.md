@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0
+- MQTT-Normalverkehr wird nicht mehr pauschal als Fehler klassifiziert.
+- MQTT-Verbindungsprobleme werden nur bei konkreten Fehler-/Abbruchsignalen als Problem gezählt.
+- Adapter-/Coordinator-Kategorien reagieren nicht mehr auf bloße Namespace-Nennungen.
+- MQTT-Diagnose zeigt Geräte-Updates, Bridge-/Systemmeldungen, Verfügbarkeit und Befehle getrennt; die Top-Topics sind einklappbar.
+- Übersicht zählt erkannte Probleme getrennt von normalen Ereignissen; Fehlerklicks filtern weiterhin auf die ausgewählte Fehlerkategorie.
+
+
 ## 0.1.9
 - Zigbee Ember Route-Fehler mit Unterstrich werden zuverlässig erkannt und als Routing-Probleme klassifiziert.
 - `ROUTE_ERROR_ADDRESS_CONFLICT` erhält eine eigene Kategorie mit erklärendem Hinweis.
