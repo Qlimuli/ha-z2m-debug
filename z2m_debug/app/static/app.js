@@ -61,6 +61,7 @@ function handleMsg(msg) {
     S.diagnostics = msg.diagnostics || {};
     updateBridgeChip();
     S.dirty = true;
+    S.dirty = true;
   } else if (msg.t === 'log') {
     if (!S.paused) {
       S.logs.push(msg.e);
@@ -76,6 +77,7 @@ function handleMsg(msg) {
   } else if (msg.t === 'bridge') {
     S.bridge = msg.d || S.bridge;
     updateBridgeChip();
+    S.dirty = true;
   } else if (msg.t === 'traffic') {
     S.traffic = msg.d || {};
     S.dirty = true;
@@ -239,6 +241,7 @@ function parseImportedLog(text) {
 }
 
 function renderAll() {
+  renderDiagnostics();
   if (S.tab === 'overview') renderOverview();
   if (S.tab === 'log') renderLog();
   if (S.tab === 'devices') renderDevices();
@@ -336,7 +339,7 @@ function renderLog() {
     const tag = p ? `<span class="tag" title="${esc(p.hint)}">[${esc(p.label)}]</span>` : '';
     return `<div class="${cls}" title="${esc(p ? p.hint : '')}"><time>${esc(ts)}</time><span class="lv">${esc(l.level)}</span><span class="ns">${esc(l.ns || '')}</span><span class="msg">${esc(l.msg || '')}${tag}</span>${cnt > 1 ? `<span class="cnt">×${cnt}</span>` : ''}</div>`;
   }).join('');
-  box.innerHTML = html || '<p class="empty">Keine Log-Zeilen (Filter prüfen)</p>';
+  box.innerHTML = html || '<p class="empty">' + esc(logEmptyMessage()) + '</p>';
   box.scrollTop = box.scrollHeight;
   const stat = $('#logstat');
   if (stat) stat.textContent = `${display.length} Einträge · Puffer ${S.logs.length}`;
@@ -435,6 +438,39 @@ function formatBytes(bytes) {
   if (bytes < 1024) return bytes + ' B';
   if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
   return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+}
+
+function logEmptyMessage() {
+  const d = S.diagnostics || {};
+  if (!d.mqtt_connected || !d.mqtt_subscribed) return 'Warte auf MQTT-Verbindung bzw. bestätigtes Topic-Abonnement …';
+  if (!d.mqtt_received) return 'MQTT ist verbunden, aber es kommen noch keine Nachrichten an. MQTT-Broker und Zigbee2MQTT-Basis-Topic prüfen.';
+  if (!d.log_topic_messages) return 'MQTT-Nachrichten kommen an, aber noch keine Meldung auf ' + 'zigbee2mqtt/bridge/logging' + '. Prüfe das Basis-Topic in den Add-on-Einstellungen.';
+  if (!d.log_events) return 'Das Logging-Topic wurde empfangen, aber es enthält keine auswertbaren JSON-Logeinträge.';
+  return 'Keine sichtbaren Zeilen. Filter prüfen oder den Log-Puffer erneut füllen lassen.';
+}
+
+function renderDiagnostics() {
+  const card = $('#diagCard');
+  if (!card) return;
+  const d = S.diagnostics || {};
+  const status = $('#diagConnection');
+  const info = $('#diagInfo');
+  const hint = $('#diagHint');
+  if (status) {
+    status.textContent = d.mqtt_subscribed ? 'MQTT-Abonnement aktiv' : (d.mqtt_connected ? 'MQTT verbunden · Abonnement offen' : 'MQTT nicht verbunden');
+    status.className = 'chip ' + (d.mqtt_subscribed ? 'ok' : d.mqtt_connected ? 'warn' : 'err');
+  }
+  const stats = [
+    ['MQTT-Nachrichten', d.mqtt_received || 0],
+    ['bridge/logging', d.log_topic_messages || 0],
+    ['Log-Einträge', d.log_events || 0],
+    ['Ungültige Payloads', d.malformed_log_messages || 0]
+  ];
+  if (info) info.innerHTML = stats.map(([label, value]) => '<div class="diag-stat"><span>' + esc(label) + '</span><b>' + value + '</b></div>').join('');
+  if (hint) {
+    const last = d.last_mqtt_topic ? 'Letztes MQTT-Topic: ' + d.last_mqtt_topic : 'Noch kein MQTT-Topic empfangen.';
+    hint.textContent = logEmptyMessage() + ' ' + last;
+  }
 }
 
 function renderScan() {

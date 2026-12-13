@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Z2M Debug Studio</title>
 <link rel="stylesheet" href="static/style.css">
 </head>
@@ -37,6 +37,11 @@
 <main>
   <section class="tab on" id="tab-overview">
     <div class="kpis" id="kpis"></div>
+    <div class="card diag-card" id="diagCard">
+      <div class="diag-heading"><h2>Live-Verbindung &amp; Log-Empfang</h2><span class="chip warn" id="diagConnection">Verbindung wird geprüft …</span></div>
+      <div class="diag-grid" id="diagInfo"></div>
+      <p class="diag-hint" id="diagHint">Warte auf MQTT-Diagnose …</p>
+    </div>
     <div class="grid2">
       <div>
         <div class="card"><h2 id="chartTitle">Probleme pro Minute</h2><div id="chart"></div></div>

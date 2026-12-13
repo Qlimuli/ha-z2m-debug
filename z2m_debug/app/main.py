@@ -64,6 +64,8 @@ class State:
         self.log_events = 0
         self.last_log_at = None
         self.mqtt_subscribed = False
+        self.log_topic_messages = 0
+        self.malformed_log_messages = 0
 
 
 S = State()
@@ -167,8 +169,12 @@ def handle(topic, raw):
     size = len(raw) if raw is not None else 0
 
     if rel == "bridge/logging":
+        S.log_topic_messages += 1
         d = jload(raw)
-        if isinstance(d, dict):
+        if not isinstance(d, dict):
+            S.malformed_log_messages += 1
+            log.warning("Ungültige Payload auf %s/bridge/logging (Nachricht %d)", BASE, S.log_topic_messages)
+        else:
             msg = str(d.get("message", ""))
             level = str(d.get("level", "info")).lower()
             problem = tag_problem(msg)
@@ -310,6 +316,31 @@ def set_mqtt(ok):
     push_bridge()
 
 
+def set_mqtt_subscribed(ok):
+    S.mqtt_subscribed = bool(ok)
+
+
+def diagnostics_snapshot():
+    return {
+        "mqtt_connected": bool(S.bridge.get("mqtt")),
+        "mqtt_subscribed": S.mqtt_subscribed,
+        "mqtt_received": S.mqtt_received,
+        "last_mqtt_topic": S.last_mqtt_topic,
+        "last_mqtt_at": S.last_mqtt_at,
+        "log_topic_messages": S.log_topic_messages,
+        "log_events": S.log_events,
+        "malformed_log_messages": S.malformed_log_messages,
+        "last_log_at": S.last_log_at,
+    }
+
+
+def dispatch_mqtt_message(topic, payload):
+    try:
+        handle(topic, payload)
+    except Exception:
+        log.exception("Fehler beim Verarbeiten der MQTT-Nachricht auf Topic %s", topic)
+
+
 async def mqtt_credentials():
     if OPT.get("mqtt_host"):
         return {
@@ -361,12 +392,18 @@ def start_mqtt(loop, c):
         loop.call_soon_threadsafe(set_mqtt, True)
 
     def on_subscribe(cl, userdata, mid, reason_code_list, *a):
-        failed = any(getattr(code, "is_failure", False) for code in (reason_code_list or []))
+        def is_failure(code):
+            if hasattr(code, "is_failure"):
+                return bool(code.is_failure)
+            return isinstance(code, int) and code >= 128
+
+        failed = any(is_failure(code) for code in (reason_code_list or []))
         if failed:
             log.error("MQTT-Abonnement abgelehnt (mid=%s): %s", mid, reason_code_list)
+            loop.call_soon_threadsafe(set_mqtt_subscribed, False)
             loop.call_soon_threadsafe(set_mqtt, False)
         else:
-            S.mqtt_subscribed = True
+            loop.call_soon_threadsafe(set_mqtt_subscribed, True)
             log.info("MQTT-Abonnement bestätigt (mid=%s)", mid)
 
     def on_disconnect(cl, userdata, *a):
@@ -375,7 +412,7 @@ def start_mqtt(loop, c):
 
     def on_message(cl, userdata, msg):
         try:
-            loop.call_soon_threadsafe(handle, msg.topic, msg.payload)
+            loop.call_soon_threadsafe(dispatch_mqtt_message, msg.topic, msg.payload)
         except RuntimeError as err:
             log.warning("MQTT-Nachricht konnte nicht an den Event-Loop übergeben werden: %s", err)
 
@@ -422,7 +459,7 @@ async def flusher():
                 "last_mqtt_at": S.last_mqtt_at,
                 "log_events": S.log_events,
                 "last_log_at": S.last_log_at,
-                "mqtt_subscribed": S.mqtt_subscribed,
+                **diagnostics_snapshot(),
             }})
         if S.scan["running"] and time.time() - (S.scan["since"] or 0) > SCAN_TIMEOUT:
             S.scan = {"running": False, "since": None}
@@ -470,14 +507,7 @@ async def ws_handler(request):
         "buffer": LOG_BUFFER,
         "traffic": traffic_snapshot(),
         "uptime": int(time.time() - S.started),
-        "diagnostics": {
-            "mqtt_received": S.mqtt_received,
-            "last_mqtt_topic": S.last_mqtt_topic,
-            "last_mqtt_at": S.last_mqtt_at,
-            "log_events": S.log_events,
-            "last_log_at": S.last_log_at,
-            "mqtt_subscribed": S.mqtt_subscribed,
-        },
+        "diagnostics": diagnostics_snapshot(),
     }, separators=(",", ":"), default=str))
     S.clients.add(ws)
     try:
