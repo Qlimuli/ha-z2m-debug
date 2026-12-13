@@ -37,9 +37,9 @@ PROBLEM_RES = [
     (re.compile(r"ROUTE_ERROR_[A-Z_]+|routing|route[_ ]error|NWK.*route|No route|route discovery|many-to-one", re.I), "ROUTING"),
     (re.compile(r"timeout|timed out", re.I), "TIMEOUT"),
     (re.compile(r"interview|Interview failed", re.I), "INTERVIEW"),
-    (re.compile(r"MQTT|mqtt.*error", re.I), "MQTT"),
+    (re.compile(r"MQTT.*(error|fail|disconnect|not connected|not authorized)|(?:not connected|connection lost|publish failed).*MQTT", re.I), "MQTT"),
     (re.compile(r"0x0000{4,}|unknown device|not found in database", re.I), "GHOST"),
-    (re.compile(r"adapter|coordinator|zh:ezsp|zh:zstack|zh:deconz", re.I), "ADAPTER"),
+    (re.compile(r"(?:adapter|coordinator).*(?:error|fail|disconnect|not responding)|(?:failed to start|failed to connect).*adapter|ASH.*(?:error|fail)|NCP.*(?:error|fail)", re.I), "ADAPTER"),
 ]
 IEEE_RE = re.compile(r"\b(0x[0-9a-fA-F]{16})\b")
 NAME_HINT_RE = re.compile(r"'([^']{2,40})'|\"([^\"]{2,40})\"")
@@ -340,6 +340,7 @@ def diagnostics_snapshot():
         "log_level": S.bridge.get("log_level"),
         "log_output": S.log_output,
         "topic_counts": dict(sorted(S.topic_counts.items(), key=lambda item: -item[1])[:12]),
+        "mqtt_topic_groups": {"bridge": sum(v for k, v in S.topic_counts.items() if k.startswith(BASE + "/bridge/")), "device_state": sum(v for k, v in S.topic_counts.items() if not k.startswith(BASE + "/bridge/") and not k.endswith(("/availability", "/set", "/get")) and "/set/" not in k and "/get/" not in k), "availability": sum(v for k, v in S.topic_counts.items() if k.endswith("/availability")), "commands": sum(v for k, v in S.topic_counts.items() if k.endswith(("/set", "/get")) or "/set/" in k or "/get/" in k)},
         "device_count": len(S.devices),
         "map_nodes": len((S.map or {}).get("nodes") or []),
         "map_links": len((S.map or {}).get("links") or []),
