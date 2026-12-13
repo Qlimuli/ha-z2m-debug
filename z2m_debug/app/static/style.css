@@ -344,3 +344,26 @@ td code, .device-card-ieee code { font:11px/1.4 var(--mono); overflow-wrap:anywh
   .node-label { font-size:18px; stroke-width:6px; }
   .map-detail { left:8px; right:8px; bottom:8px; }
 }
+
+/* 0.1.6: visible SVG nodes, readable mobile tree and richer diagnostics */
+.node.coord .shape { fill:#5cc8ff; stroke:#e7f7ff; stroke-width:3px; }
+.node.router .shape { fill:#4cd4a0; stroke:#c9ffea; stroke-width:2px; }
+.node.end .shape { fill:#7ea6ff; stroke:#dbe6ff; stroke-width:2px; }
+.node.off .shape { fill:#64748b; fill-opacity:.55; stroke:#aab5c5; }
+.node.ghost .shape { fill:#c58bff; stroke:#f0d9ff; }
+.node-label { font:600 16px/1.2 var(--sans); fill:var(--text); paint-order:stroke; stroke:var(--panel); stroke-width:5px; stroke-linejoin:round; pointer-events:none; }
+.diag-grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px; }
+.diag-stat { min-width:0; display:flex; flex-direction:column; gap:3px; padding:9px 10px; background:var(--panel2); border:1px solid var(--line); border-radius:9px; }
+.diag-stat span { color:var(--muted); font-size:11px; }
+.diag-stat b { overflow-wrap:anywhere; font-size:14px; }
+.topic-list { display:grid; gap:6px; }
+.topic-list > div { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; padding:6px 0; border-bottom:1px solid var(--line); }
+.topic-list code { min-width:0; overflow-wrap:anywhere; font-size:11px; }
+.topic-list b { flex:0 0 auto; }
+@media(max-width:700px) {
+  .diag-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .diag-stat { padding:8px; }
+  .diag-stat b { font-size:13px; }
+  .node-label { font-size:18px; stroke-width:7px; }
+  #mapwrap { overflow:hidden; }
+}

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.6
+- SVG-Knoten wieder sichtbar mit Farben je Gerätetyp.
+- Mobile Netzwerkkarte skaliert auf lesbare Höhe und lässt horizontale Ebenen verschieben.
+- Geräteprobleme ordnen nur bekannte Gerätenamen oder IEEE-Adressen zu; Feldnamen wie elapsed/last_seen werden nicht mehr als Geräte angezeigt.
+- Live-Diagnose erweitert um MQTT-Topic-Verteilung, Z2M-Log-Level/-Ausgabe sowie Geräte-, Mesh- und Traffic-Zähler.
+- Diagnosehinweis erkennt fehlende MQTT-Logausgabe in Zigbee2MQTT.
+
+
 ## 0.1.5
 - Netzwerkkarte horizontal von links nach rechts: Coordinator links, dahinter Router- und Endgeräte-Ebenen.
 - Nur noch ein übersichtlicher Verbindungsbaum statt aller redundanten Mesh-Verbindungen.

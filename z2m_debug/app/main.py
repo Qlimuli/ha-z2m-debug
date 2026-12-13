@@ -66,6 +66,8 @@ class State:
         self.mqtt_subscribed = False
         self.log_topic_messages = 0
         self.malformed_log_messages = 0
+        self.topic_counts = defaultdict(int)
+        self.log_output = []
 
 
 S = State()
@@ -97,11 +99,13 @@ def tag_problem(msg):
 
 
 def extract_device_refs(text):
-    refs = set()
-    for m in IEEE_RE.finditer(text or ""):
-        refs.add(m.group(1).lower())
-    for m in NAME_HINT_RE.finditer(text or ""):
-        refs.add((m.group(1) or m.group(2) or "").strip())
+    # Quoted log fragments can be property names, not device names.
+    refs = {m.group(1).lower() for m in IEEE_RE.finditer(text or "")}
+    lowered = (text or "").lower()
+    for device in S.devices.values():
+        name = str(device.get("name") or "").strip()
+        if name and name.lower() in lowered:
+            refs.add(name)
     return refs
 
 
@@ -163,6 +167,7 @@ def handle(topic, raw):
     S.mqtt_received += 1
     S.last_mqtt_topic = topic
     S.last_mqtt_at = now_ms()
+    S.topic_counts[topic] += 1
     if not topic.startswith(BASE + "/"):
         return
     rel = topic[len(BASE) + 1:]
@@ -210,7 +215,9 @@ def handle(topic, raw):
         if isinstance(d, dict):
             S.bridge["version"] = d.get("version")
             S.bridge["coordinator"] = (d.get("coordinator") or {}).get("type")
-            S.bridge["log_level"] = ((d.get("config") or {}).get("advanced") or {}).get("log_level")
+            advanced = (d.get("config") or {}).get("advanced") or {}
+            S.bridge["log_level"] = advanced.get("log_level")
+            S.log_output = advanced.get("log_output") or []
             push_bridge()
 
     elif rel == "bridge/devices":
@@ -329,6 +336,14 @@ def diagnostics_snapshot():
         "log_events": S.log_events,
         "malformed_log_messages": S.malformed_log_messages,
         "last_log_at": S.last_log_at,
+        "log_level": S.bridge.get("log_level"),
+        "log_output": S.log_output,
+        "topic_counts": dict(sorted(S.topic_counts.items(), key=lambda item: -item[1])[:12]),
+        "device_count": len(S.devices),
+        "map_nodes": len((S.map or {}).get("nodes") or []),
+        "map_links": len((S.map or {}).get("links") or []),
+        "traffic_devices": len(S.traffic),
+        "uptime": int(time.time() - S.started),
     }
 
 

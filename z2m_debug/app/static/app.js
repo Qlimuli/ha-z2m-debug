@@ -64,7 +64,6 @@ function handleMsg(msg) {
     S.diagnostics = msg.diagnostics || {};
     updateBridgeChip();
     S.dirty = true;
-    S.dirty = true;
   } else if (msg.t === 'log') {
     if (!S.paused) {
       S.logs.push(msg.e);
@@ -152,13 +151,17 @@ function deviceName(identifier) {
 
 function problemDeviceNames(line) {
   const msg = String(line.msg || line.message || '');
-  const refs = Array.isArray(line.devices) ? line.devices.slice() : [];
-  const ieee = msg.match(/\b0x[0-9a-fA-F]{16}\b/g) || [];
-  refs.push(...ieee);
+  const refs = (Array.isArray(line.devices) ? line.devices : []).filter(ref =>
+    /^0x[0-9a-f]{16}$/i.test(String(ref)) ||
+    Object.values(S.devices || {}).some(d => String(d.name || '').toLowerCase() === String(ref).toLowerCase())
+  );
+  refs.push(...(msg.match(/\b0x[0-9a-fA-F]{16}\b/g) || []));
   for (const d of Object.values(S.devices || {})) {
     if (d.name && msg.toLowerCase().includes(String(d.name).toLowerCase())) refs.push(d.name);
   }
-  return [...new Set(refs.map(deviceName).filter(Boolean))];
+  return [...new Set(refs.map(deviceName).filter(name =>
+    name && !/^0x[0-9a-f]{16}$/i.test(name) && Object.values(S.devices || {}).some(d => d.name === name)
+  ))];
 }
 
 function extractDevice(line) {
@@ -512,10 +515,17 @@ function fitMap() {
   try { box = vp.getBBox(); } catch (_) { return; }
   if (!box || !box.width || !box.height) return;
   const width = S.mapCanvas?.width || 1600, height = S.mapCanvas?.height || 1200, padding = 90;
-  const scale = Math.max(0.035, Math.min(4, Math.min((width - padding * 2) / box.width, (height - padding * 2) / box.height)));
-  S.mapView.k = scale;
-  S.mapView.x = (width - box.width * scale) / 2 - box.x * scale;
-  S.mapView.y = (height - box.height * scale) / 2 - box.y * scale;
+  if (window.matchMedia('(max-width: 700px)').matches) {
+    const scale = Math.max(0.48, Math.min(1.15, (height - padding * 2) / box.height));
+    S.mapView.k = scale;
+    S.mapView.x = 24 - box.x * scale;
+    S.mapView.y = (height - box.height * scale) / 2 - box.y * scale;
+  } else {
+    const scale = Math.max(0.035, Math.min(4, Math.min((width - padding * 2) / box.width, (height - padding * 2) / box.height)));
+    S.mapView.k = scale;
+    S.mapView.x = (width - box.width * scale) / 2 - box.x * scale;
+    S.mapView.y = (height - box.height * scale) / 2 - box.y * scale;
+  }
   S.mapView.fitted = true;
   applyMapTransform();
 }
@@ -626,23 +636,30 @@ function renderDiagnostics() {
   const card = $('#diagCard');
   if (!card) return;
   const d = S.diagnostics || {};
-  const status = $('#diagConnection');
-  const info = $('#diagInfo');
-  const hint = $('#diagHint');
+  const status = $('#diagConnection'), info = $('#diagInfo'), hint = $('#diagHint');
   if (status) {
     status.textContent = d.mqtt_subscribed ? 'MQTT-Abonnement aktiv' : (d.mqtt_connected ? 'MQTT verbunden · Abonnement offen' : 'MQTT nicht verbunden');
     status.className = 'chip ' + (d.mqtt_subscribed ? 'ok' : d.mqtt_connected ? 'warn' : 'err');
   }
   const stats = [
-    ['MQTT-Nachrichten', d.mqtt_received || 0],
-    ['bridge/logging', d.log_topic_messages || 0],
-    ['Log-Einträge', d.log_events || 0],
-    ['Ungültige Payloads', d.malformed_log_messages || 0]
+    ['MQTT empfangen', d.mqtt_received || 0], ['Log-Topic', d.log_topic_messages || 0],
+    ['Ausgewertete Logs', d.log_events || 0], ['Fehlerhafte Payloads', d.malformed_log_messages || 0],
+    ['Geräte erkannt', d.device_count || Object.keys(S.devices || {}).length],
+    ['Mesh-Knoten', d.map_nodes || 0], ['Mesh-Verbindungen', d.map_links || 0],
+    ['Traffic-Geräte', d.traffic_devices || 0], ['Z2M Log-Level', d.log_level || 'unbekannt'],
+    ['Log-Ausgabe', Array.isArray(d.log_output) ? d.log_output.join(', ') : 'unbekannt']
   ];
-  if (info) info.innerHTML = stats.map(([label, value]) => '<div class="diag-stat"><span>' + esc(label) + '</span><b>' + value + '</b></div>').join('');
+  if (info) info.innerHTML = stats.map(([label,value]) => '<div class="diag-stat"><span>' + esc(label) + '</span><b>' + esc(value) + '</b></div>').join('');
+  const topics = $('#diagTopics');
+  if (topics) {
+    const rows = Object.entries(d.topic_counts || {}).sort((a,b)=>b[1]-a[1]).slice(0,8);
+    topics.innerHTML = rows.length ? '<div class="topic-list">' + rows.map(([topic,count]) => '<div><code>' + esc(topic) + '</code><b>' + count + '</b></div>').join('') + '</div>' : '<p class="empty">Noch keine MQTT-Topics empfangen.</p>';
+  }
   if (hint) {
+    let advice = logEmptyMessage();
+    if (d.mqtt_connected && d.mqtt_subscribed && !d.log_topic_messages) advice += ' Zigbee2MQTT muss „mqtt“ in advanced.log_output ausgeben; aktuell: ' + (Array.isArray(d.log_output) ? d.log_output.join(', ') : 'unbekannt') + '.';
     const last = d.last_mqtt_topic ? 'Letztes MQTT-Topic: ' + d.last_mqtt_topic : 'Noch kein MQTT-Topic empfangen.';
-    hint.textContent = logEmptyMessage() + ' ' + last;
+    hint.textContent = advice + ' ' + last;
   }
 }
 
