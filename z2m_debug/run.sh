@@ -1,4 +1,3 @@
 #!/usr/bin/with-contenv bashio
-set -e
-
-python3 /app/main.py
+bashio::log.info "Starte Z2M Debug Studio ..."
+exec python3 -u /app/main.py
