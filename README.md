@@ -60,3 +60,11 @@ Meldungen unterhalb von „Warnung“ (Debug-Log) werden nur bei eindeutigen Mus
 | `log_buffer` | `5000` | Anzahl Log-Zeilen im Speicher |
 | `map_include_routes` | `false` | Routing-Tabellen beim Scan mit abfragen (langsamer) |
 | `mqtt_host`, `mqtt_port`, `mqtt_username`, `mqtt_password` | leer | Nur nötig, wenn der Broker nicht automatisch erkannt wird |
+
+
+### Diagnose-Verbesserungen in 0.5.0
+
+- Ember-Routingfehler mit dezimaler NWK-Adresse werden über die Geräteliste bekannten Geräten zugeordnet (z. B. `for "39379"`). Die Coordinator-Adresse `0` bleibt bewusst unzuordnet.
+- Die Übersicht zeigt Hinweise zu kritisch niedrigen Batteriewerten, Offline-Geräten und den am stärksten betroffenen Geräten.
+- Geräteansicht zeigt den zuletzt empfangenen Batteriewert, sofern das Gerät ihn meldet.
+- Gerätehinweise sind Untersuchungsansätze, keine automatische Defektdiagnose.
