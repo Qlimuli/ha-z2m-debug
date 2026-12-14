@@ -502,7 +502,7 @@ function collectDeviceLifecycleEvents() {
     const refs = Array.isArray(line.devices) ? line.devices : [];
     let name = problemDeviceNames(line)[0] || '';
     if (!name) {
-      const friendly = msg.match(/Device\s+['"]([^'"]+)['"]\s+joined/i);
+      const friendly = msg.match(/Device\s+['"]([^'"]+)['"]\s+(?:joined|left the network)\b/i);
       if (friendly) name = friendly[1];
     }
     if (!name) {
