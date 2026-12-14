@@ -8,6 +8,7 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&am
 const S = {
   tab: 'overview',
   logs: [],
+  events: [],
   devices: {},
   live: {},
   traffic: {},
@@ -55,6 +56,7 @@ function connect() {
 function handleMsg(msg) {
   if (msg.t === 'init') {
     S.logs = msg.logs || [];
+    S.events = msg.events || [];
     S.devices = msg.devices || {};
     S.live = msg.live || {};
     S.map = msg.map;
@@ -68,6 +70,12 @@ function handleMsg(msg) {
     if (!S.paused) {
       S.logs.push(msg.e);
       if (S.logs.length > 20000) S.logs.shift();
+      S.dirty = true;
+    }
+  } else if (msg.t === 'event') {
+    if (msg.e) {
+      S.events.push(msg.e);
+      if (S.events.length > 5000) S.events.shift();
       S.dirty = true;
     }
   } else if (msg.t === 'devices') {
@@ -493,20 +501,35 @@ function renderConflictAnalysis() {
 
 function collectDeviceLifecycleEvents() {
   const events = [];
+  const addEvent = (name, action, ts, source) => {
+    name = String(name || 'Gerät ohne Namen');
+    ts = Number(ts) || 0;
+    const duplicate = events.some(e => e.name === name && e.action === action && Math.abs(e.ts - ts) < 2500);
+    if (!duplicate) events.push({name,action,ts,source});
+  };
+
+  // Strukturierte Zigbee2MQTT-Events sind zuverlässiger als Logtext.
+  for (const event of S.events || []) {
+    if (event.action === 'joined' || event.action === 'left') {
+      addEvent(event.name, event.action, event.ts, 'MQTT bridge/event');
+    }
+  }
+
+  // Rückwärtskompatibilität: ältere Logmeldungen bleiben sichtbar.
   for (const line of S.logs || []) {
     const msg = String(line.msg || line.message || '');
     let action = null;
     if (/left the network|device_left/i.test(msg)) action = 'left';
-    else if (/\bDevice\s+['"][^'"]+['"]\s+joined\b|device_joined/i.test(msg)) action = 'joined';
+    else if (/\\bDevice\\s+['"][^'"]+['"]\\s+joined\\b|device_joined/i.test(msg)) action = 'joined';
     if (!action) continue;
     const refs = Array.isArray(line.devices) ? line.devices : [];
     let name = problemDeviceNames(line)[0] || '';
     if (!name) {
-      const friendly = msg.match(/Device\s+['"]([^'"]+)['"]\s+(?:joined|left the network)\b/i);
+      const friendly = msg.match(/Device\\s+['"]([^'"]+)['"]\\s+(?:joined|left the network)\\b/i);
       if (friendly) name = friendly[1];
     }
     if (!name) {
-      const friendlyPayload = msg.match(/friendly_name["']?\s*:\s*["']([^"']+)["']/i);
+      const friendlyPayload = msg.match(/friendly_name["']?\\s*:\\s*["']([^"']+)["']/i);
       if (friendlyPayload) name = friendlyPayload[1];
     }
     if (!name) {
@@ -516,10 +539,7 @@ function collectDeviceLifecycleEvents() {
         name = d?.name || ('Unbenanntes Gerät · ' + String(ieee[0]).slice(-6));
       }
     }
-    if (!name) name = 'Gerät ohne Namen';
-    const ts = Number(line.ts) || Date.parse(line.timestamp || '') || 0;
-    const duplicate = events.some(e => e.name === name && e.action === action && Math.abs(e.ts - ts) < 2500);
-    if (!duplicate) events.push({name,action,ts});
+    addEvent(name || 'Gerät ohne Namen', action, Number(line.ts) || Date.parse(line.timestamp || '') || 0, 'Log');
   }
   return events.sort((a,b) => b.ts - a.ts);
 }
