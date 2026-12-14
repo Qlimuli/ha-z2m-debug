@@ -16,15 +16,25 @@ automatisch vom Supervisor.
 
 | Bereich | Inhalt |
 |---|---|
-| Übersicht | Fehler/Warnungen, Funk- und Routing-Probleme pro Minute, auffällige Geräte, Erklärung und Abhilfe je Fehlerart; Detailanalyse für Zigbee-Adresskonflikte mit Zeitverlauf und vorsichtig ermittelten Prüfkandidaten |
+| Übersicht | Fehler/Warnungen, Funk- und Routing-Probleme pro Minute, auffällige Geräte, Erklärung und Abhilfe je Fehlerart; Detailanalyse für Zigbee-Adresskonflikte, Fehlerpfad-Analyse, gemeinsame Router und KI-Expertenexport |
 | Log | Live-Log mit Level-/Kategorie-/Textfilter, gleiche Meldungen gebündelt, Gerät pro Zeile anklickbar, Export, Umschalten des Z2M-Log-Levels |
-| Netzwerkkarte | Mesh als Graph: Farbe = LQI (live aus den Gerätemeldungen), Offline-Geräte gestrichelt, Geisterknoten (`0x000…`) violett, rote Zähler für Log-Meldungen je Gerät, Filter für schwache Verbindungen |
+| Netzwerkkarte | Mesh als Graph mit LQI, Offline-Geräten, Routingtabellen-Option und Geräte-Details |
 | Geräte | Sortierbare Tabelle mit LQI, Status, zuletzt gesehen und Meldungen |
 | Log importieren | Z2M-Logdatei hineinziehen oder einfügen – gleiche Analyse wie live |
 
 ### Adresskonflikt-Analyse
 
 Die Analyse zählt `ROUTE_ERROR_ADDRESS_CONFLICT`-Meldungen und sucht nur im Zeitfenster von ±20 Sekunden nach expliziten Geräteereignissen: Netzwerkadressänderungen, Announcements/Rejoins und Netzwerk-Abmeldungen. Beliebige Logaktivität, MQTT-Telegramme und häufig sendende Geräte werden nicht als Beleg gewertet. Angezeigte Geräte bleiben Hinweise, keine bestätigten Verursacher. Die Meldung `for "0"` benennt kein Gerät: `0x0000` ist die Coordinator-Netzwerkadresse. Wenn kein konkretes Begleitereignis mit Geräteidentität vorliegt, zeigt die Analyse bewusst keine Kandidaten an.
+
+### Fehlerpfade und KI-Expertenexport
+
+Die Pfadanalyse ordnet Problemereignisse anhand expliziter Log-Gerätebezüge bekannten Geräten zu, ermittelt die Top-Geräte und berechnet kürzeste Wege über die Nachbarverbindungen der letzten Netzwerkkarte. Gemeinsame Router dieser geschätzten Pfade werden als mögliche Sammelpunkte angezeigt. Das ist keine Garantie für den tatsächlich verwendeten Paketpfad. Beim Netzwerkscan kann „Routingtabellen abfragen“ aktiviert werden; verfügbare Route-Einträge werden mitgespeichert.
+
+Der KI-Expertenexport erzeugt zwei Dateien:
+- Markdown-Bericht mit Fehlerübersicht, Top-Geräten, Pfadmethodik, möglichen gemeinsamen Routern und sämtlichen Logzeilen aus dem aktuellen Puffer.
+- JSON-Diagnosepaket mit Logs, Geräteinformationen, Live-Zuständen, Traffic-Zählern, Netzwerkkarte und Routingtabellen.
+
+Der Export umfasst nur Daten, die Z2M Debug Studio aktuell im Speicher hat. Er ist keine vollständige historische Z2M-Logdatei, wenn ältere Logs bereits aus dem Puffer gefallen sind. Vor dem Teilen bitte Gerätenamen, IEEE-Adressen und Log-Inhalte auf sensible Informationen prüfen.
 
 ### Erkannte Problemarten
 
