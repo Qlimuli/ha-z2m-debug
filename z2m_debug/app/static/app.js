@@ -497,13 +497,17 @@ function collectDeviceLifecycleEvents() {
     const msg = String(line.msg || line.message || '');
     let action = null;
     if (/left the network|device_left/i.test(msg)) action = 'left';
-    else if (/\\bDevice\\s+['"][^'"]+['"]\\s+joined\\b|device_joined/i.test(msg)) action = 'joined';
+    else if (/\bDevice\s+['"][^'"]+['"]\s+joined\b|device_joined/i.test(msg)) action = 'joined';
     if (!action) continue;
     const refs = Array.isArray(line.devices) ? line.devices : [];
     let name = problemDeviceNames(line)[0] || '';
     if (!name) {
-      const friendly = msg.match(/Device\\s+['"]([^'"]+)['"]\\s+joined/i);
+      const friendly = msg.match(/Device\s+['"]([^'"]+)['"]\s+joined/i);
       if (friendly) name = friendly[1];
+    }
+    if (!name) {
+      const friendlyPayload = msg.match(/friendly_name["']?\s*:\s*["']([^"']+)["']/i);
+      if (friendlyPayload) name = friendlyPayload[1];
     }
     if (!name) {
       const ieee = msg.match(/0x[0-9a-f]{16}/i) || refs.map(x => String(x).match(/^0x[0-9a-f]{16}$/i)).find(Boolean);
