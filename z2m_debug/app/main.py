@@ -42,6 +42,7 @@ PROBLEM_RES = [
     (re.compile(r"(?:adapter|coordinator).*(?:error|fail|disconnect|not responding)|(?:failed to start|failed to connect).*adapter|ASH.*(?:error|fail)|NCP.*(?:error|fail)", re.I), "ADAPTER"),
 ]
 IEEE_RE = re.compile(r"\b(0x[0-9a-fA-F]{16})\b")
+NWK_REF_RE = re.compile(r'(?:for\\s+["']?(\\d{1,5})["']?|target["']?\\s*[:=]\\s*["']?(\\d{1,5}))', re.I)
 NAME_HINT_RE = re.compile(r"'([^']{2,40})'|\"([^\"]{2,40})\"")
 
 
@@ -107,6 +108,12 @@ def extract_device_refs(text):
         name = str(device.get("name") or "").strip()
         if name and name.lower() in lowered:
             refs.add(name)
+    nwk_refs = {m.group(1) or m.group(2) for m in NWK_REF_RE.finditer(text or "")}
+    if nwk_refs:
+        for device in S.devices.values():
+            nwk = str(device.get("nwk") if device.get("nwk") is not None else "").strip()
+            if nwk and nwk in nwk_refs:
+                refs.add(str(device.get("name") or device.get("ieee")))
     return refs
 
 
