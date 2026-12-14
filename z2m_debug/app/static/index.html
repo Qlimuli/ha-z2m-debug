@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Z2M Debug Studio</title>
-<link rel="stylesheet" href="static/style.css?v=050">
+<link rel="stylesheet" href="static/style.css?v=060">
 </head>
 <body>
 <header>
@@ -36,27 +36,73 @@
 
 <main>
   <section class="tab on" id="tab-overview">
-    <div class="kpis" id="kpis"></div>
-    <div class="card" id="conflictCard"><h2>Adresskonflikt-Analyse</h2><div id="conflictAnalysis"><p class="empty">Warte auf Logdaten …</p></div></div>
-    <div class="card" id="pathCard"><h2>Fehlerpfade &amp; gemeinsame Router</h2><div id="pathAnalysis"><p class="empty">Warte auf Logdaten …</p></div></div>
-    <div class="card" id="healthCard"><h2>Konkrete Gerätehinweise</h2><div id="healthAnalysis"><p class="empty">Warte auf Gerätedaten …</p></div></div>
-    <div class="card" id="expertCard"><h2>KI-Expertenexport</h2>
-      <p class="expert-intro">Erstellt einen ausführlichen Bericht mit Fehlerübersicht, Top-Geräten, Netzwerkkarte, Pfad-Hypothesen und dem vollständigen Log-Puffer. Lade beide Dateien in deine KI-Konversation hoch.</p>
-      <div class="expert-actions"><button class="primary" id="bExpertMarkdown">Expertenbericht (Markdown) herunterladen</button><button id="bExpertJson">Vollständige Diagnosedaten (JSON) herunterladen</button></div>
-      <small class="muted">Der Export enthält Geräte-/Netzwerknamen, IEEE- und NWK-Adressen sowie Logmeldungen. Vor dem Teilen ggf. sensible Informationen prüfen.</small>
-    </div>
-    <div class="card diag-card" id="diagCard">
-      <div class="diag-heading"><h2>Live-Verbindung &amp; Log-Empfang</h2><span class="chip warn" id="diagConnection">Verbindung wird geprüft …</span></div>
-      <div class="diag-grid" id="diagInfo"></div><div class="diag-topics"><h3>MQTT-Topic-Aktivität</h3><div id="diagTopics"></div></div>
-      <p class="diag-hint" id="diagHint">Warte auf MQTT-Diagnose …</p>
-    </div>
-    <div class="grid2">
+    <div class="overview-header">
       <div>
-        <div class="card"><h2 id="chartTitle">Probleme pro Minute</h2><div id="chart"></div></div>
-        <div class="card"><h2>Auffällige Geräte <small>nach Anzahl der Meldungen</small></h2><div id="topdev"></div></div>
+        <p class="eyebrow">ZIGBEE2MQTT · LIVE-ANALYSE</p>
+        <h2>Netzwerkstatus</h2>
+        <p>Die wichtigsten Auffälligkeiten zuerst. Normale MQTT-Sensordaten werden nicht als Fehler gezählt.</p>
       </div>
-      <div class="card"><h2>Was das Log sagt</h2><div id="cats"></div></div>
+      <span class="chip warn" id="overviewStatus">Verbindung wird geprüft …</span>
     </div>
+
+    <div class="kpis" id="kpis"></div>
+
+    <div class="overview-grid primary">
+      <div class="card attention-card" id="attentionCard">
+        <div class="card-heading"><div><h2>Was sollte ich zuerst prüfen?</h2><p>Priorisierte Hinweise aus dem aktuellen Log-Puffer</p></div><span class="section-mark">1</span></div>
+        <div id="attentionSummary"><p class="empty">Warte auf Logdaten …</p></div>
+        <div class="event-block">
+          <div class="card-heading"><div><h3>Geräte-Anmeldungen und Netzwerkaustritte</h3><p>Erkannte Join-/Leave-Ereignisse, neueste zuerst</p></div></div>
+          <div id="eventSummary"><p class="empty">Warte auf Geräteereignisse …</p></div>
+        </div>
+      </div>
+      <div class="card" id="healthCard">
+        <div class="card-heading"><div><h2>Geräte mit konkretem Handlungsbedarf</h2><p>Batterie, Verfügbarkeit, Unterstützung und Fehlerhäufung</p></div><span class="section-mark">2</span></div>
+        <div id="healthAnalysis"><p class="empty">Warte auf Gerätedaten …</p></div>
+      </div>
+    </div>
+
+    <div class="overview-grid secondary">
+      <div class="card">
+        <h2>Am stärksten betroffene Geräte</h2>
+        <div id="topdev"></div>
+      </div>
+      <div class="card">
+        <h2>Fehlerarten <small>antippen zum Filtern</small></h2>
+        <div id="cats"></div>
+      </div>
+    </div>
+
+    <div class="card chart-card">
+      <h2 id="chartTitle">Zeitlicher Verlauf der Problemereignisse</h2>
+      <div id="chart"></div>
+    </div>
+
+    <details class="advanced-section">
+      <summary><span>Netzwerkanalyse und Fehlerpfade</span><small>Adresskonflikte, gemeinsame Router, geschätzte Pfade</small></summary>
+      <div class="advanced-grid">
+        <div class="card" id="conflictCard"><h2>Adresskonflikt-Analyse</h2><div id="conflictAnalysis"><p class="empty">Warte auf Logdaten …</p></div></div>
+        <div class="card" id="pathCard"><h2>Fehlerpfade und gemeinsame Router</h2><div id="pathAnalysis"><p class="empty">Warte auf Logdaten …</p></div></div>
+      </div>
+    </details>
+
+    <details class="advanced-section">
+      <summary><span>Technische Diagnose und KI-Export</span><small>MQTT-Verbindung, Topic-Aktivität und vollständiger Bericht</small></summary>
+      <div class="advanced-grid">
+        <div class="card diag-card" id="diagCard">
+          <div class="diag-heading"><h2>Live-Verbindung und Log-Empfang</h2><span class="chip warn" id="diagConnection">Verbindung wird geprüft …</span></div>
+          <div class="diag-grid" id="diagInfo"></div>
+          <div class="diag-topics"><h3>MQTT-Topic-Aktivität</h3><div id="diagTopics"></div></div>
+          <p class="diag-hint" id="diagHint">Warte auf MQTT-Diagnose …</p>
+        </div>
+        <div class="card" id="expertCard">
+          <h2>KI-Expertenexport</h2>
+          <p class="expert-intro">Erstellt einen Bericht mit bereinigter Fehlerübersicht, betroffenen Geräten, Netzwerkkarte, Pfadhypothesen und dem vollständigen Log-Puffer.</p>
+          <div class="expert-actions"><button class="primary" id="bExpertMarkdown">Expertenbericht (Markdown) herunterladen</button><button id="bExpertJson">Vollständige Diagnosedaten (JSON) herunterladen</button></div>
+          <small class="muted">Der Export enthält Gerätenamen, IEEE-/NWK-Adressen und Logmeldungen. Vor dem Teilen sensible Informationen prüfen.</small>
+        </div>
+      </div>
+    </details>
   </section>
 
   <section class="tab flex" id="tab-log">
@@ -145,6 +191,6 @@
 
 <aside id="drawer" hidden></aside>
 <div id="toasts" aria-live="polite"></div>
-<script src="static/app.js?v=050"></script>
+<script src="static/app.js?v=060"></script>
 </body>
 </html>
