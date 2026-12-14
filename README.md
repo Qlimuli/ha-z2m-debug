@@ -16,10 +16,10 @@ automatisch vom Supervisor.
 
 | Bereich | Inhalt |
 |---|---|
-| Übersicht | Fehler/Warnungen, Funk- und Routing-Probleme pro Minute, auffällige Geräte, Erklärung und Abhilfe je Fehlerart; Detailanalyse für Zigbee-Adresskonflikte, Fehlerpfad-Analyse, gemeinsame Router und KI-Expertenexport |
+| Übersicht | Aufgeräumtes Dashboard mit priorisierten Hinweisen, Geräte-An-/Abmeldungen, bereinigten Problemzahlen, betroffenen Geräten und einklappbaren Detailanalysen |
 | Log | Live-Log mit Level-/Kategorie-/Textfilter, gleiche Meldungen gebündelt, Gerät pro Zeile anklickbar, Export, Umschalten des Z2M-Log-Levels |
 | Netzwerkkarte | Mesh als Graph mit LQI, Offline-Geräten, Routingtabellen-Option und Geräte-Details |
-| Geräte | Sortierbare Tabelle mit LQI, Status, zuletzt gesehen und Meldungen |
+| Geräte | Gerätekarte/-tabelle mit Online-Status, LQI, Batterie, Interview-Status und Unterstützung durch Zigbee2MQTT |
 | Log importieren | Z2M-Logdatei hineinziehen oder einfügen – gleiche Analyse wie live |
 
 ### Adresskonflikt-Analyse
@@ -57,7 +57,7 @@ Meldungen unterhalb von „Warnung“ (Debug-Log) werden nur bei eindeutigen Mus
 | Option | Standard | Bedeutung |
 |---|---|---|
 | `base_topic` | `zigbee2mqtt` | MQTT-Basis-Topic von Z2M |
-| `log_buffer` | `5000` | Anzahl Log-Zeilen im Speicher |
+| `log_buffer` | `50000` | Anzahl Log-Zeilen im Speicher |
 | `map_include_routes` | `false` | Routing-Tabellen beim Scan mit abfragen (langsamer) |
 | `mqtt_host`, `mqtt_port`, `mqtt_username`, `mqtt_password` | leer | Nur nötig, wenn der Broker nicht automatisch erkannt wird |
 
@@ -68,3 +68,14 @@ Meldungen unterhalb von „Warnung“ (Debug-Log) werden nur bei eindeutigen Mus
 - Die Übersicht zeigt Hinweise zu kritisch niedrigen Batteriewerten, Offline-Geräten und den am stärksten betroffenen Geräten.
 - Geräteansicht zeigt den zuletzt empfangenen Batteriewert, sofern das Gerät ihn meldet.
 - Gerätehinweise sind Untersuchungsansätze, keine automatische Defektdiagnose.
+
+
+### Verbesserungen in 0.6.0
+
+- Dashboard neu gegliedert: zuerst priorisierte Gerätehinweise, danach betroffene Geräte und Fehlerarten; Netzwerkanalyse und technische Diagnose sind einklappbar.
+- Normale MQTT-Payloads werden nicht mehr als Fehler analysiert. Dadurch zählen Felder wie `occupancy_timeout` oder gültige IEEE-Adressen mit führenden Nullen nicht mehr fälschlich als Timeout-/Geistergerätefehler.
+- Erfolgreiche Interviews werden nicht mehr als Konfigurationsfehler gezählt; nur fehlgeschlagene Interview-/Bind-/Reporting-Schritte.
+- `No converter available for 'get' 'state' (undefined)` wird als Befehl ohne gültiges Ziel eingeordnet und nicht einem Funkgerät zugeschrieben.
+- Fehlgeschlagene LQI-Abfragen sind von echten Zustellungs-/Funkfehlern getrennt.
+- Join-/Leave-Ereignisse werden sichtbar gemacht. Geräte mit nicht unterstütztem Modell und Interviewstatus werden in der Geräteliste deutlicher gekennzeichnet.
+- Green-Power-Geräte werden beim fehlgeschlagenen Interview gesondert behandelt, damit sie nicht automatisch wie normale Zigbee-Endgeräte bewertet werden.
