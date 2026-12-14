@@ -239,6 +239,9 @@ $('#bPause')?.addEventListener('click', () => {
   $('#bPause').textContent = S.paused ? 'Weiter' : 'Pause';
 });
 $('#bClear')?.addEventListener('click', () => { S.logs = []; S.dirty = true; });
+$('#bExpertMarkdown')?.addEventListener('click',()=>{const r=buildExpertBundle();downloadText('z2m-ki-expertenbericht.md',r.markdown,'text/markdown;charset=utf-8');});
+$('#bExpertJson')?.addEventListener('click',()=>{const r=buildExpertBundle();downloadText('z2m-ki-diagnose-daten.json',JSON.stringify(r.bundle,null,2),'application/json;charset=utf-8');});
+
 $('#bExport')?.addEventListener('click', () => {
   const text = S.logs.map(l => `[${new Date(l.ts).toISOString()}] ${l.level}: ${l.ns ? l.ns + ': ' : ''}${l.msg || l.message || ''}`).join('\n');
   const a = document.createElement('a');
@@ -249,7 +252,7 @@ $('#bExport')?.addEventListener('click', () => {
 
 $('#bScan')?.addEventListener('click', async () => {
   try {
-    const r = await fetch('api/scan', { method: 'POST' });
+    const r = await fetch('api/scan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ routes: $('#mRoutes')?.checked !== false }) });
     const j = await r.json();
     if (!j.ok) toast(j.error || 'Scan fehlgeschlagen', 'error');
     else { S.scan = { running: true }; S.dirty = true; }
@@ -298,6 +301,7 @@ function parseImportedLog(text) {
 
 function renderAll() {
   renderConflictAnalysis();
+  renderPathAnalysis();
   renderDiagnostics();
   if (S.tab === 'overview') renderOverview();
   if (S.tab === 'log') renderLog();
@@ -307,6 +311,41 @@ function renderAll() {
   renderScan();
 }
 
+function buildPathForensics() {
+  const nodes=(S.map&&S.map.nodes)||[], links=(S.map&&S.map.links)||[];
+  const byId=new Map(nodes.map(n=>[String(n.ieee||'').toLowerCase(),n]));
+  const root=nodes.find(n=>String(n.type||'').toLowerCase().includes('coordinator'));
+  const rootId=root?String(root.ieee||'').toLowerCase():null;
+  const adj=new Map(nodes.map(n=>[String(n.ieee||'').toLowerCase(),[]]));
+  for(const l of links){const a=String(l.s||'').toLowerCase(),b=String(l.t||'').toLowerCase();if(!adj.has(a)||!adj.has(b))continue;const edge={lqi:Number(l.lqi??0),routes:Array.isArray(l.routes)?l.routes:[]};adj.get(a).push({id:b,edge});adj.get(b).push({id:a,edge});}
+  const problems=S.logs.map(line=>({line,p:categorize(line)})).filter(x=>x.p), map=new Map();let unassigned=0;
+  for(const row of problems){const names=problemDeviceNames(row.line);if(!names.length){unassigned++;continue;}for(const name of names){const dev=Object.values(S.devices||{}).find(d=>d.name===name),id=String(dev?.ieee||'').toLowerCase();const e=map.get(name)||{name,dev,id,count:0,cats:{}};e.count++;e.cats[row.p.label]=(e.cats[row.p.label]||0)+1;map.set(name,e);}}
+  function path(start){if(!rootId||!adj.has(start)||!adj.has(rootId))return null;const q=[start],prev=new Map([[start,null]]);while(q.length){const id=q.shift();if(id===rootId)break;for(const e of (adj.get(id)||[]).slice().sort((x,y)=>y.edge.lqi-x.edge.lqi)){if(!prev.has(e.id))prev.set(e.id,id),q.push(e.id);}}if(!prev.has(rootId))return null;const ids=[];let cur=rootId;while(cur!=null){ids.push(cur);cur=prev.get(cur);}return ids.reverse();}
+  const ranked=[...map.values()].sort((a,b)=>b.count-a.count).slice(0,12);for(const d of ranked)d.path=d.id?path(d.id):null;
+  const shared=new Map();for(const d of ranked){if(!d.path)continue;for(const id of d.path.slice(1,-1)){const n=byId.get(id);if(!n||!String(n.type||'').toLowerCase().includes('router'))continue;const e=shared.get(id)||{node:n,devices:[],errors:0};e.devices.push(d.name);e.errors+=d.count;shared.set(id,e);}}
+  const sharedRouters=[...shared.values()].filter(x=>x.devices.length>1).sort((a,b)=>b.devices.length-a.devices.length||b.errors-a.errors);
+  return {nodes,links,root,ranked,sharedRouters,unassigned,problemCount:problems.length,routeEntries:links.reduce((n,l)=>n+(Array.isArray(l.routes)?l.routes.length:0),0)};
+}
+
+function renderPathAnalysis(){
+  const box=$('#pathAnalysis');if(!box)return;const a=buildPathForensics();
+  if(!a.problemCount){box.innerHTML='<p class="empty">Noch keine erkannten Problemereignisse im Log-Puffer.</p>';return;}
+  const pathHtml=d=>!d.path?'<span class="muted">Kein Pfad aus der aktuellen Netzwerkkarte ableitbar – bitte Netzwerk-Scan ausführen.</span>':d.path.map((id,i)=>(i?' <span class="path-arrow">→</span> ':'')+'<b>'+esc(a.nodes.find(n=>String(n.ieee||'').toLowerCase()===id)?.name||deviceName(id))+'</b>').join('');
+  box.innerHTML='<div class="path-meta"><span><b>'+a.problemCount+'</b> Problemereignisse</span><span><b>'+a.ranked.length+'</b> zuordenbare Geräte</span><span><b>'+a.routeEntries+'</b> Routingtabellen-Einträge</span><span><b>'+a.unassigned+'</b> nicht zuordenbar</span></div>'+
+    '<h3>Top-Geräte nach Problemereignissen</h3>'+(a.ranked.length?a.ranked.slice(0,8).map(d=>'<article class="path-device"><div class="path-device-head"><strong>'+esc(d.name)+'</strong><b>'+d.count+' Probleme</b></div><small>'+esc(Object.entries(d.cats).map(([k,v])=>k+': '+v).join(' · '))+'</small><div class="path-line">'+pathHtml(d)+'</div><small>'+esc(d.dev?.model||'Modell unbekannt')+' · '+esc(d.dev?.ieee||'IEEE unbekannt')+' · NWK '+esc(d.dev?.nwk??'–')+'</small></article>').join(''):'<p class="empty">Keine Geräte zuordenbar.</p>')+
+    '<h3>Gemeinsame Router / mögliche Sammelpunkte</h3>'+(a.sharedRouters.length?a.sharedRouters.slice(0,8).map(x=>'<div class="shared-router"><strong>'+esc(x.node.name||deviceName(x.node.ieee))+'</strong><span>'+x.devices.length+' Top-Geräte · '+x.errors+' Probleme</span><small>'+esc(x.devices.join(' · '))+'</small></div>').join(''):'<p class="muted">Kein gemeinsamer Router aus den aktuellen Nachbarpfaden erkennbar.</p>')+
+    '<p class="path-caveat"><b>Wichtig:</b> Das sind kürzeste Pfade über Nachbarverbindungen der letzten Netzwerkkarte, keine Garantie für den tatsächlich verwendeten Funkweg. Routingtabellen werden separat exportiert, wenn verfügbar.</p>';
+}
+
+function buildExpertBundle(){
+  const a=buildPathForensics(),logs=S.logs.slice().sort((x,y)=>(x.ts||0)-(y.ts||0)),cats={},devs={};let unassigned=0;
+  for(const l of logs){const p=categorize(l);if(!p)continue;cats[p.label]=(cats[p.label]||0)+1;const names=problemDeviceNames(l);if(!names.length)unassigned++;for(const name of names){devs[name]||={count:0,categories:{}};devs[name].count++;devs[name].categories[p.label]=(devs[name].categories[p.label]||0)+1;}}
+  const bundle={schema:'z2m-debug-studio-expert-v1',generated_at:new Date().toISOString(),scope:'Vollständiger aktuell im Add-on gespeicherter Log-Puffer; keine Historie außerhalb des Puffers.',bridge:S.bridge,diagnostics:S.diagnostics,summary:{log_entries:logs.length,problem_entries:logs.filter(l=>categorize(l)).length,unassigned_problem_entries:unassigned,problem_categories:cats,top_devices:Object.entries(devs).sort((x,y)=>y[1].count-x[1].count).slice(0,20).map(([name,v])=>({name,...v})),device_count:Object.keys(S.devices||{}).length,map_timestamp:S.map?.ts||null,map_nodes:(S.map?.nodes||[]).length,map_links:(S.map?.links||[]).length,route_table_entries:a.routeEntries,shared_router_candidates:a.sharedRouters.map(x=>({name:x.node.name,ieee:x.node.ieee,nwk:x.node.nwk,devices:x.devices,error_total:x.errors})),path_method:'Shortest path over undirected networkmap neighbor links; topology estimate, not proof of actual packet routing.'},devices:S.devices,live_state:S.live,traffic:S.traffic,network_map:S.map,logs:logs.map(l=>({timestamp:new Date(l.ts).toISOString(),ts:l.ts,level:l.level,namespace:l.ns,category:(categorize(l)||{}).label||null,devices:l.devices||[],message:l.msg||l.message||''}))};
+  const md=['# Zigbee2MQTT – KI-Expertenbericht','', 'Erstellt: '+bundle.generated_at,'Z2M-Version: '+(S.bridge?.version||'unbekannt')+' · Coordinator: '+(S.bridge?.coordinator||'unbekannt')+' · Log-Level: '+(S.bridge?.log_level||'unbekannt'),'','## Analyseauftrag','Trenne Fakten, Hypothesen und Spekulation. Suche zeitliche Korrelationen, wiederkehrende Fehler, NWK-/IEEE-Konflikte, gemeinsame Router und Engpässe. Belege Aussagen mit Zeitstempeln und Originalmeldungen. Behaupte keine tatsächliche Route, wenn nur Nachbarlinks vorliegen. Empfiehl risikoarme nächste Messungen und kein vorschnelles Entfernen/Neu-Anlernen.','','## Übersicht','- Logzeilen: '+logs.length,'- Problemereignisse: '+bundle.summary.problem_entries,'- Nicht zuordenbar: '+unassigned,'- Geräte: '+bundle.summary.device_count,'- Netzwerkkarte: '+bundle.summary.map_nodes+' Knoten / '+bundle.summary.map_links+' Links','- Routingtabellen-Einträge: '+a.routeEntries,'','## Fehlerarten',...Object.entries(cats).sort((x,y)=>y[1]-x[1]).map(([k,v])=>'- '+k+': '+v),'','## Top-Geräte','| Gerät | Probleme | Fehlerarten | IEEE | NWK |','|---|---:|---|---|---|',...Object.entries(devs).sort((x,y)=>y[1].count-x[1].count).slice(0,20).map(([name,v])=>{const d=Object.values(S.devices||{}).find(x=>x.name===name)||{};return '| '+name.replace(/\|/g,'/')+' | '+v.count+' | '+Object.entries(v.categories).map(([k,n])=>k+': '+n).join(', ')+' | '+(d.ieee||'–')+' | '+(d.nwk??'–')+' |';}),'','## Gemeinsame Router',...(a.sharedRouters.length?a.sharedRouters.map(x=>'- '+(x.node.name||x.node.ieee)+' ('+x.devices.length+' Geräte): '+x.devices.join(', ')):['- Keine gemeinsamen Router aus den aktuellen Nachbarpfaden erkennbar.']),'','## Einschränkungen','- Pfade sind kürzeste Wege im ungerichteten Nachbargraphen; keine Garantie für den realen Paketweg.','- LQI allein beweist keine Fehlerursache.','- Nicht zuordenbare Fehler bleiben ausdrücklich unzugeordnet.','','## Vollständiger Log-Puffer','```text',...logs.map(l=>'['+new Date(l.ts).toISOString()+'] '+(l.level||'info').toUpperCase()+' '+(l.ns||'z2m')+': '+(l.msg||l.message||'')),'```',''].join('\n');
+  return {bundle,markdown:md};
+}
+
+function downloadText(filename,content,type){const url=URL.createObjectURL(new Blob([content],{type}));const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);}
 function renderConflictAnalysis() {
   const box = $('#conflictAnalysis');
   if (!box) return;
