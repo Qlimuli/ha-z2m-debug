@@ -167,8 +167,10 @@ function problemDeviceNames(line) {
     Object.values(S.devices || {}).some(d => String(d.name || '').toLowerCase() === String(ref).toLowerCase())
   );
   refs.push(...(msg.match(/\b0x[0-9a-fA-F]{16}\b/g) || []));
+  const nwkRefs = new Set([...msg.matchAll(/(?:for\\s+["']?(\\d{1,5})["']?|target["']?\\s*[:=]\\s*["']?(\\d{1,5}))/gi)].map(m => m[1] || m[2]));
   for (const d of Object.values(S.devices || {})) {
     if (d.name && msg.toLowerCase().includes(String(d.name).toLowerCase())) refs.push(d.name);
+    if (d.nwk != null && nwkRefs.has(String(d.nwk))) refs.push(d.name);
   }
   return [...new Set(refs.map(deviceName).filter(name =>
     name && !/^0x[0-9a-f]{16}$/i.test(name) && Object.values(S.devices || {}).some(d => d.name === name)
@@ -302,6 +304,7 @@ function parseImportedLog(text) {
 function renderAll() {
   renderConflictAnalysis();
   renderPathAnalysis();
+  renderHealthChecks();
   renderDiagnostics();
   if (S.tab === 'overview') renderOverview();
   if (S.tab === 'log') renderLog();
@@ -309,6 +312,32 @@ function renderAll() {
   if (S.tab === 'map') renderMap();
   if (S.tab === 'traffic') renderTraffic();
   renderScan();
+}
+
+function renderHealthChecks() {
+  const box = $('#healthAnalysis');
+  if (!box) return;
+  const items = [];
+  for (const d of Object.values(S.devices || {})) {
+    const live = S.live[d.name] || S.live[d.ieee] || {};
+    const battery = Number(live.batt);
+    if (Number.isFinite(battery) && battery <= 10) items.push({title:d.name,text:'Batterie kritisch: '+battery+' %',detail:'Batterie prüfen/ersetzen; Messwert stammt aus dem letzten Geräte-Payload.'});
+    if (live.online === false) items.push({title:d.name,text:'Gerät als offline gemeldet',detail:'Verfügbarkeit prüfen und letzte Meldung mit Router-/Signalqualität vergleichen.'});
+  }
+  const problemCounts = {};
+  for (const line of S.logs) {
+    const p = categorize(line); if (!p) continue;
+    for (const name of problemDeviceNames(line)) {
+      const row = problemCounts[name] || {count:0,cats:{}};
+      row.count++; row.cats[p.label] = (row.cats[p.label] || 0) + 1; problemCounts[name] = row;
+    }
+  }
+  for (const [name,row] of Object.entries(problemCounts).sort((a,b)=>b[1].count-a[1].count).slice(0,5)) {
+    const kinds = Object.entries(row.cats).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([k,v])=>k+': '+v).join(' · ');
+    items.push({title:name,text:row.count+' zugeordnete Problemereignisse',detail:kinds+' · Zuordnung über IEEE, Namen oder NWK; kein Defektnachweis.'});
+  }
+  box.innerHTML = items.length ? items.slice(0,12).map(x=>'<div class="problem-device"><strong>'+esc(x.title)+'</strong><span>'+esc(x.text)+'</span><small class="muted">'+esc(x.detail)+'</small></div>').join('') : '<p class="empty">Keine kritischen Batterie-/Offline-Hinweise und keine zuordenbaren Fehler im aktuellen Puffer.</p>';
+  box.innerHTML += '<p class="muted">Die Hinweise sind Messwerte und Untersuchungsansätze, keine automatische Defektdiagnose.</p>';
 }
 
 function buildPathForensics() {
@@ -564,17 +593,17 @@ function renderDevices() {
   list.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
   const tbody = $('#dtable');
   const cards = $('#deviceCards');
-  if (tbody) tbody.innerHTML = '<thead><tr><th>Name</th><th>IEEE</th><th>LQI</th><th>Typ</th><th>Status</th><th>Modell</th></tr></thead><tbody>' + list.map(d => {
+  if (tbody) tbody.innerHTML = '<thead><tr><th>Name</th><th>IEEE</th><th>LQI</th><th>Batterie</th><th>Typ</th><th>Status</th><th>Modell</th></tr></thead><tbody>' + list.map(d => {
     const live = S.live[d.name] || S.live[d.ieee] || {};
     const lqi = live.lqi ?? '–';
     const online = live.online === false ? 'Offline' : (live.online ? 'Online' : (d.disabled ? 'Deaktiviert' : '–'));
-    return '<tr><td class="dev">' + esc(d.name || 'Unbenannt') + '</td><td><code>' + esc(d.ieee || '') + '</code></td><td>' + lqi + '</td><td>' + esc(d.type || '') + '</td><td><span class="status-pill ' + (online === 'Online' ? 'is-online' : online === 'Offline' ? 'is-offline' : '') + '">' + online + '</span></td><td>' + esc(d.model || '–') + '</td></tr>';
+    return '<tr><td class="dev">' + esc(d.name || 'Unbenannt') + '</td><td><code>' + esc(d.ieee || '') + '</code></td><td>' + lqi + '</td><td>' + (live.batt != null ? esc(live.batt) + ' %' : '–') + '</td><td>' + esc(d.type || '') + '</td><td><span class="status-pill ' + (online === 'Online' ? 'is-online' : online === 'Offline' ? 'is-offline' : '') + '">' + online + '</span></td><td>' + esc(d.model || '–') + '</td></tr>';
   }).join('') + '</tbody>';
   if (cards) cards.innerHTML = list.map(d => {
     const live = S.live[d.name] || S.live[d.ieee] || {};
     const online = live.online === false ? 'Offline' : (live.online ? 'Online' : (d.disabled ? 'Deaktiviert' : 'Status unbekannt'));
     const statusClass = online === 'Online' ? 'is-online' : online === 'Offline' ? 'is-offline' : '';
-    return '<article class="device-card"><div class="device-card-head"><strong>' + esc(d.name || 'Unbenanntes Gerät') + '</strong><span class="status-pill ' + statusClass + '">' + online + '</span></div><div class="device-card-grid"><div><span>Typ</span><b>' + esc(d.type || '–') + '</b></div><div><span>Signal (LQI)</span><b>' + (live.lqi ?? '–') + '</b></div><div><span>Modell</span><b>' + esc(d.model || '–') + '</b></div></div><div class="device-card-ieee"><span>IEEE</span><code>' + esc(d.ieee || '') + '</code></div></article>';
+    return '<article class="device-card"><div class="device-card-head"><strong>' + esc(d.name || 'Unbenanntes Gerät') + '</strong><span class="status-pill ' + statusClass + '">' + online + '</span></div><div class="device-card-grid"><div><span>Typ</span><b>' + esc(d.type || '–') + '</b></div><div><span>Signal (LQI)</span><b>' + (live.lqi ?? '–') + '</b></div><div><span>Batterie</span><b>' + (live.batt != null ? esc(live.batt) + ' %' : '–') + '</b></div><div><span>Modell</span><b>' + esc(d.model || '–') + '</b></div></div><div class="device-card-ieee"><span>IEEE</span><code>' + esc(d.ieee || '') + '</code></div></article>';
   }).join('') || '<p class="empty">Keine Geräte gefunden.</p>';
   const info = $('#dInfo');
   if (info) info.textContent = list.length + ' Geräte';
