@@ -159,7 +159,8 @@ def slim_map(v):
             "lqi": l.get("lqi", l.get("linkquality")),
             "depth": l.get("depth"),
             "rel": l.get("relationship"),
-            "routes": len(l.get("routes") or []),
+            "route_count": len(l.get("routes") or []) if isinstance(l.get("routes"), list) else 0,
+            "routes": (l.get("routes") or [])[:100] if isinstance(l.get("routes"), list) else [],
         })
     return {"ts": now_ms(), "nodes": nodes, "links": links}
 
@@ -543,8 +544,13 @@ async def api_scan(request):
         return web.json_response({"ok": False, "error": "MQTT nicht verbunden"}, status=503)
     if S.scan["running"]:
         return web.json_response({"ok": False, "error": "Ein Scan läuft bereits"}, status=409)
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    include_routes = bool(body.get("routes", MAP_ROUTES)) if isinstance(body, dict) else MAP_ROUTES
     S.scan = {"running": True, "since": time.time()}
-    MQTT.publish(f"{BASE}/bridge/request/networkmap", json.dumps({"type": "raw", "routes": MAP_ROUTES}))
+    MQTT.publish(f"{BASE}/bridge/request/networkmap", json.dumps({"type": "raw", "routes": include_routes}))
     OUT.put_nowait({"t": "scan", "d": S.scan})
     return web.json_response({"ok": True})
 
