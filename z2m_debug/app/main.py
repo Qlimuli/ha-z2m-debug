@@ -49,6 +49,7 @@ NAME_HINT_RE = re.compile(r"'([^']{2,40})'|\"([^\"]{2,40})\"")
 class State:
     def __init__(self):
         self.logs = deque(maxlen=LOG_BUFFER)
+        self.events = deque(maxlen=5000)
         self.devices = {}
         self.live = {}
         self.traffic = defaultdict(lambda: {"msgs": 0, "bytes": 0, "last_ts": 0, "keys": {}, "problems": defaultdict(int)})
@@ -182,7 +183,34 @@ def handle(topic, raw):
     rel = topic[len(BASE) + 1:]
     size = len(raw) if raw is not None else 0
 
-    if rel == "bridge/logging":
+    if rel == "bridge/event":
+        d = jload(raw)
+        if isinstance(d, dict):
+            event_type = str(d.get("type") or "").lower()
+            data = d.get("data") if isinstance(d.get("data"), dict) else {}
+            action = {
+                "device_joined": "joined",
+                "device_leave": "left",
+                "device_left": "left",
+            }.get(event_type)
+            if action:
+                ieee = str(data.get("ieee_address") or data.get("ieeeAddr") or "")
+                name = str(data.get("friendly_name") or data.get("name") or S.ieee_to_name.get(ieee.lower()) or ieee or "Gerät ohne Namen")
+                event = {
+                    "ts": now_ms(),
+                    "source": "bridge/event",
+                    "type": event_type,
+                    "action": action,
+                    "name": name,
+                    "ieee": ieee,
+                    "nwk": data.get("network_address") or data.get("networkAddress"),
+                    "data": data,
+                }
+                S.events.append(event)
+                if OUT:
+                    OUT.put_nowait({"t": "event", "e": event})
+
+    elif rel == "bridge/logging":
         S.log_topic_messages += 1
         d = jload(raw)
         if not isinstance(d, dict):
@@ -522,6 +550,7 @@ async def ws_handler(request):
     await ws.send_str(json.dumps({
         "t": "init",
         "logs": list(S.logs),
+        "events": list(S.events),
         "devices": S.devices,
         "live": S.live,
         "map": S.map,
