@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.1
+- Strukturierte Zigbee2MQTT-Geräteereignisse auf `bridge/event` werden jetzt separat empfangen statt wie zuvor verworfen.
+- Geräte-Anmeldungen (`device_joined`) und Netzwerkaustritte (`device_leave`) erscheinen live in der Übersicht.
+- Ereignisse bleiben im Speicherpuffer erhalten und werden beim Öffnen/Neuladen der GUI initial übertragen.
+- Die bisherige Erkennung aus Logmeldungen bleibt als Rückwärtskompatibilität erhalten.
+
 ## 0.2.0
 - MQTT-Normalverkehr wird nicht mehr pauschal als Fehler klassifiziert.
 - MQTT-Verbindungsprobleme werden nur bei konkreten Fehler-/Abbruchsignalen als Problem gezählt.
