@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Z2M Debug Studio</title>
-<link rel="stylesheet" href="static/style.css?v=040">
+<link rel="stylesheet" href="static/style.css?v=050">
 </head>
 <body>
 <header>
@@ -39,6 +39,7 @@
     <div class="kpis" id="kpis"></div>
     <div class="card" id="conflictCard"><h2>Adresskonflikt-Analyse</h2><div id="conflictAnalysis"><p class="empty">Warte auf Logdaten …</p></div></div>
     <div class="card" id="pathCard"><h2>Fehlerpfade &amp; gemeinsame Router</h2><div id="pathAnalysis"><p class="empty">Warte auf Logdaten …</p></div></div>
+    <div class="card" id="healthCard"><h2>Konkrete Gerätehinweise</h2><div id="healthAnalysis"><p class="empty">Warte auf Gerätedaten …</p></div></div>
     <div class="card" id="expertCard"><h2>KI-Expertenexport</h2>
       <p class="expert-intro">Erstellt einen ausführlichen Bericht mit Fehlerübersicht, Top-Geräten, Netzwerkkarte, Pfad-Hypothesen und dem vollständigen Log-Puffer. Lade beide Dateien in deine KI-Konversation hoch.</p>
       <div class="expert-actions"><button class="primary" id="bExpertMarkdown">Expertenbericht (Markdown) herunterladen</button><button id="bExpertJson">Vollständige Diagnosedaten (JSON) herunterladen</button></div>
@@ -144,6 +145,6 @@
 
 <aside id="drawer" hidden></aside>
 <div id="toasts" aria-live="polite"></div>
-<script src="static/app.js?v=040"></script>
+<script src="static/app.js?v=050"></script>
 </body>
 </html>
