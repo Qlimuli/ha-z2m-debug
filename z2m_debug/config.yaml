@@ -1,5 +1,5 @@
 name: "Z2M Debug Studio"
-version: "0.6.0"
+version: "0.6.1"
 slug: z2m_debug
 description: "Zigbee2MQTT-Logs visuell analysieren, Routing-Fehler finden und das Mesh live als Karte ansehen"
 url: "https://github.com/Qlimuli/ha-z2m-debug"
