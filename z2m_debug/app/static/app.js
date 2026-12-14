@@ -167,7 +167,7 @@ function problemDeviceNames(line) {
     Object.values(S.devices || {}).some(d => String(d.name || '').toLowerCase() === String(ref).toLowerCase())
   );
   refs.push(...(msg.match(/\b0x[0-9a-fA-F]{16}\b/g) || []));
-  const nwkRefs = new Set([...msg.matchAll(/(?:for\\s+["']?(\\d{1,5})["']?|target["']?\\s*[:=]\\s*["']?(\\d{1,5}))/gi)].map(m => m[1] || m[2]));
+  const nwkRefs = new Set([...msg.matchAll(/(?:for\s+["']?(\d{1,5})["']?|target["']?\s*[:=]\s*["']?(\d{1,5}))/gi)].map(m => m[1] || m[2]));
   for (const d of Object.values(S.devices || {})) {
     if (d.name && msg.toLowerCase().includes(String(d.name).toLowerCase())) refs.push(d.name);
     if (d.nwk != null && nwkRefs.has(String(d.nwk))) refs.push(d.name);
