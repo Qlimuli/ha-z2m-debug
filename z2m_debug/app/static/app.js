@@ -115,33 +115,36 @@ function toast(msg, level) {
 
 // Problem patterns – where issues come from
 const PROBLEM_PATTERNS = [
+  { re: /No converter available for ['"]get['"] ['"]state['"] \(undefined\)/i, cat: 'INVALID_COMMAND', label: 'Z2M-Befehl ohne Zielgerät', hint: 'Zigbee2MQTT erhielt einen get-state-Befehl ohne gültiges Ziel oder Gerät. Quelle des Befehls suchen; das ist kein Nachweis für einen defekten Zigbee-Knoten.' },
   { re: /MAC_NO_ACK|no ack|NoACK|NO_ACK|NWK_NO_ROUTE/i, cat: 'MAC_NO_ACK', label: 'Keine Funkbestätigung', hint: 'Keine Bestätigung vom Zielgerät. Reichweite, Störungen, Batterie und Mesh-Router prüfen.' },
   { re: /CHANNEL_ACCESS_FAILURE|channel access failure|MAC channel access|CCA failure/i, cat: 'CHANNEL_ACCESS', label: 'Funkkanal belegt', hint: 'Der Funkkanal ist gestört oder belegt. WLAN-Kanalabstand und Zigbee-Kanal prüfen.' },
   { re: /delivery failed|Failed to deliver|APS.*fail|Transmission failure| transmit.*fail/i, cat: 'DELIVERY', label: 'Zustellung fehlgeschlagen', hint: 'Nachricht konnte nicht zugestellt werden. Zielgerät, Route und Signalqualität prüfen.' },
   { re: /ROUTE_ERROR_ADDRESS_CONFLICT|address.?conflict/i, cat: 'ADDRESS_CONFLICT', label: 'Zigbee-Adresskonflikt', hint: 'Der Coordinator meldet einen Konflikt bei einer Zigbee-Netzwerkadresse. Das ist ein Hinweis auf ein Routing-/Adressproblem, aber kein sicherer Beweis für zwei physisch doppelte Geräte.' },
   { re: /ROUTE_ERROR_[A-Z_]+|routing|route[_ ]error|NWK.*route|No route|route discovery|many-to-one/i, cat: 'ROUTING', label: 'Routing-Fehler', hint: 'Der Mesh-Pfad ist fehlgeschlagen oder nicht verfügbar. Router, Funkqualität und wiederholte Routenfehler prüfen.' },
-  { re: /timeout|timed out|request.*timed out| watchdog/i, cat: 'TIMEOUT', label: 'Timeout', hint: 'Eine erwartete Antwort blieb aus. Funkverbindung, Router und Auslastung prüfen.' },
-  { re: /interview|Interview failed|Failed to interview|configure.*reporting|bind.*failed/i, cat: 'INTERVIEW', label: 'Interview / Gerätekonfiguration', hint: 'Interview, Bind oder Reporting-Konfiguration ist fehlgeschlagen.' },
+  { re: /Failed to execute LQI|LQI.*(?:failed|error)|(?:failed|error).*LQI/i, cat: 'MAP_SCAN', label: 'Netzwerkkarte / LQI-Abfrage', hint: 'Eine LQI-/Nachbarabfrage für dieses Gerät ist fehlgeschlagen. Das ist zunächst ein Fehler der Mesh-Erfassung und nicht automatisch ein Ausfall der normalen Gerätesteuerung.' },
+  { re: /Device .{0,100} left the network|device_left|left the network/i, cat: 'DEVICE_LEFT', label: 'Gerät hat Netzwerk verlassen', hint: 'Das Gerät hat das Zigbee-Netz verlassen. Mit späteren Join-Ereignissen und dem Zeitpunkt der erneuten Anmeldung vergleichen.' },
+  { re: /\btimeout\b|\btimed out\b|request.{0,50}\btimeout\b|watchdog/i, cat: 'TIMEOUT', label: 'Timeout', hint: 'Eine erwartete Antwort blieb aus. Funkverbindung, Router und Auslastung prüfen.' },
+  { re: /failed to interview|interview.{0,60}\bfailed\b|\binterview failed\b|\bfailed.{0,30}\binterview\b|configure.{0,60}\bfailed\b|bind.{0,60}\bfailed\b|reporting.{0,60}\bfailed\b/i, cat: 'INTERVIEW', label: 'Interview / Gerätekonfiguration fehlgeschlagen', hint: 'Ein Interview, Bind oder Reporting-Schritt ist fehlgeschlagen. Erfolgreiche Interviews werden nicht als Problem gezählt.' },
   { re: /MQTT.*(error|fail|disconnect|not connected|not authorized)|(?:not connected|connection lost|publish failed).*MQTT/i, cat: 'MQTT', label: 'MQTT-Verbindungsfehler', hint: 'Nur echte Verbindungs-, Berechtigungs- oder Publish-Fehler. Normale MQTT-Nachrichten sind kein Fehler.' },
-  { re: /0x0000{4,}|unknown device|not found in database|device.*not.*interviewed/i, cat: 'GHOST', label: 'Unbekanntes / nicht registriertes Gerät', hint: 'Geräteadresse ist nicht sauber in der Zigbee-Geräteliste zugeordnet.' },
+  { re: /\bunknown (?:device|node|ieee)\b|\bdevice (?:not found|not in database|not registered|is not registered)\b|\bnot found in database\b|\bno device with (?:ieee|address)\b|device.{0,40}not interviewed/i, cat: 'GHOST', label: 'Unbekanntes / nicht registriertes Gerät', hint: 'Zigbee2MQTT meldet ausdrücklich ein unbekanntes oder nicht registriertes Gerät. Eine gültige IEEE-Adresse mit führenden Nullen allein ist kein Geistergerät.' },
   { re: /(?:adapter|coordinator).*(?:error|fail|disconnect|not responding)|(?:failed to start|failed to connect).*adapter|ASH.*(?:error|fail)|NCP.*(?:error|fail)/i, cat: 'ADAPTER', label: 'Adapter / Coordinator', hint: 'Coordinator, Firmware, USB-Verbindung und Stromversorgung prüfen.' },
   { re: /serial port|cannot open.*port|failed to open.*port|permission denied|ENOENT|EACCES/i, cat: 'SERIAL', label: 'Serieller Port / USB', hint: 'Seriellen Port, Gerätepfad und Zugriffsrechte prüfen.' },
   { re: /database.*(locked|malformed|corrupt)|sqlite|database.*error|failed to.*database/i, cat: 'DATABASE', label: 'Datenbankfehler', hint: 'Zigbee2MQTT-Datenbank oder Dateisystem prüfen und vor Änderungen sichern.' },
-  { re: /configuration.*(invalid|error)|validation error|invalid.*config|yaml|schema/i, cat: 'CONFIG', label: 'Konfigurationsfehler', hint: 'Zigbee2MQTT-Konfiguration und Schema-validierung prüfen.' },
+  { re: /configuration.*(invalid|error)|validation error|invalid.*config|yaml|schema/i, cat: 'CONFIG', label: 'Konfigurationsfehler', hint: 'Zigbee2MQTT-Konfiguration und Schema-Validierung prüfen.' },
   { re: /unsupported|not supported|no converter|no exposes|failed to load.*definition/i, cat: 'UNSUPPORTED', label: 'Nicht unterstütztes Gerät / Feature', hint: 'Gerätedefinition, Converter und Zigbee2MQTT-Unterstützung prüfen.' },
-
-  // OTA nur bei tatsächlichen fehlgeschlagenen/abgebrochenen Firmware-Vorgängen markieren.
-  // Reine MQTT-Payloads wie update_available:false, state:idle oder OTA-Check-Antworten sind normal.
   { re: /(?:OTA|firmware(?: update)?|image block|firmware upgrade).{0,120}(?:failed|failure|error|aborted|timeout|timed out|unsuccessful)|(?:failed|failure|error|aborted|timeout|timed out|unsuccessful).{0,120}(?:OTA|firmware(?: update)?|image block|firmware upgrade)/i, cat: 'OTA', label: 'Firmware / OTA', hint: 'Ein Firmware-/OTA-Vorgang ist fehlgeschlagen oder wurde abgebrochen. Originalmeldung und Gerätezustand prüfen.' },
   { re: /authentication|not authorized|unauthorized|bad username|bad password|access denied/i, cat: 'AUTH', label: 'Authentifizierung / Berechtigung', hint: 'Zugangsdaten und Berechtigungen prüfen.' },
-
 ];
 
 function categorize(line) {
-  const msg = (line.msg || line.message || '') + ' ' + (line.ns || '');
+  const raw = String(line.msg || line.message || '');
+  // State-/Discovery-Payloads sind Telemetrie, keine Logfehler. Feldnamen wie
+  // occupancy_timeout oder eine IEEE-Adresse 0x0000... dürfen nicht zählen.
+  if (/^z2m:mqtt:\s*MQTT publish:\s*topic\b/i.test(raw.trim())) return null;
+  const msg = raw + ' ' + (line.ns || '');
   for (const p of PROBLEM_PATTERNS) if (p.re.test(msg)) return p;
-  if (line.level === 'error' || line.level === 'fatal' || line.level === 'critical') return { cat: 'ERROR', label: 'Sonstiger Fehler', hint: 'Nicht automatisch zugeordneter Fehler. Originalmeldung öffnen und prüfen.' };
-  if (line.level === 'warning' || line.level === 'warn') return { cat: 'WARNING', label: 'Sonstige Warnung', hint: 'Nicht automatisch zugeordnete Warnung. Originalmeldung öffnen und prüfen.' };
+  if (['error', 'fatal', 'critical'].includes(String(line.level || '').toLowerCase())) return { cat: 'ERROR', label: 'Sonstiger Fehler', hint: 'Nicht automatisch zugeordneter Fehler. Originalmeldung öffnen und prüfen.' };
+  if (['warning', 'warn'].includes(String(line.level || '').toLowerCase())) return { cat: 'WARNING', label: 'Sonstige Warnung', hint: 'Nicht automatisch zugeordnete Warnung. Originalmeldung öffnen und prüfen.' };
   return null;
 }
 
@@ -320,9 +323,13 @@ function renderHealthChecks() {
   const items = [];
   for (const d of Object.values(S.devices || {})) {
     const live = S.live[d.name] || S.live[d.ieee] || {};
-    const battery = Number(live.batt);
+    const battery = live.batt == null ? NaN : Number(live.batt);
     if (Number.isFinite(battery) && battery <= 10) items.push({title:d.name,text:'Batterie kritisch: '+battery+' %',detail:'Batterie prüfen/ersetzen; Messwert stammt aus dem letzten Geräte-Payload.'});
     if (live.online === false) items.push({title:d.name,text:'Gerät als offline gemeldet',detail:'Verfügbarkeit prüfen und letzte Meldung mit Router-/Signalqualität vergleichen.'});
+    if (d.supported === false) items.push({title:d.name,text:'Zigbee2MQTT unterstützt dieses Modell nicht',detail:[d.vendor,d.model].filter(Boolean).join(' · ')+' · Gerätespezifische Funktionen können fehlen oder fehlschlagen.'});
+    if (d.interview && String(d.interview).toUpperCase() !== 'SUCCESSFUL' && !String(d.type || '').toLowerCase().includes('greenpower')) {
+      items.push({title:d.name,text:'Interview nicht erfolgreich: '+d.interview,detail:'Geräteinformationen und Interview-Log prüfen. Nicht sofort löschen oder neu anlernen.'});
+    }
   }
   const problemCounts = {};
   for (const line of S.logs) {
@@ -484,59 +491,138 @@ function renderConflictAnalysis() {
   });
 }
 
-function renderOverview() {
-  const problems = S.logs.filter(l => categorize(l));
-  const normalEvents = S.logs.filter(l => !categorize(l) && /device.*(announce|joined|left|removed)|interview.*started|permit join|mqtt publish|mqtt message|availability|last_seen/i.test(l.msg || ''));
-  const byMin = {};
-  for (const l of problems) {
-    const key = new Date(l.ts).toISOString().slice(0, 16);
-    byMin[key] = (byMin[key] || 0) + 1;
+function collectDeviceLifecycleEvents() {
+  const events = [];
+  for (const line of S.logs || []) {
+    const msg = String(line.msg || line.message || '');
+    let action = null;
+    if (/left the network|device_left/i.test(msg)) action = 'left';
+    else if (/\\bDevice\\s+['"][^'"]+['"]\\s+joined\\b|device_joined/i.test(msg)) action = 'joined';
+    if (!action) continue;
+    const refs = Array.isArray(line.devices) ? line.devices : [];
+    let name = problemDeviceNames(line)[0] || '';
+    if (!name) {
+      const friendly = msg.match(/Device\\s+['"]([^'"]+)['"]\\s+joined/i);
+      if (friendly) name = friendly[1];
+    }
+    if (!name) {
+      const ieee = msg.match(/0x[0-9a-f]{16}/i) || refs.map(x => String(x).match(/^0x[0-9a-f]{16}$/i)).find(Boolean);
+      if (ieee) {
+        const d = Object.values(S.devices || {}).find(x => String(x.ieee || '').toLowerCase() === String(ieee[0]).toLowerCase());
+        name = d?.name || ('Unbenanntes Gerät · ' + String(ieee[0]).slice(-6));
+      }
+    }
+    if (!name) name = 'Gerät ohne Namen';
+    const ts = Number(line.ts) || Date.parse(line.timestamp || '') || 0;
+    const duplicate = events.some(e => e.name === name && e.action === action && Math.abs(e.ts - ts) < 2500);
+    if (!duplicate) events.push({name,action,ts});
   }
+  return events.sort((a,b) => b.ts - a.ts);
+}
+
+function renderOverview() {
+  const classified = S.logs.map(line => ({line,p:categorize(line)})).filter(x => x.p);
+  const problems = classified.map(x => x.line);
+  const categoryCounts = {};
+  for (const row of classified) categoryCounts[row.p.cat] = (categoryCounts[row.p.cat] || 0) + 1;
+  const lifecycle = collectDeviceLifecycleEvents();
+  const eventsByDevice = {};
+  for (const event of lifecycle) {
+    const row = eventsByDevice[event.name] || {joined:0,left:0};
+    row[event.action]++;
+    eventsByDevice[event.name] = row;
+  }
+
+  const d = S.diagnostics || {};
+  const onlineCount = Object.values(S.devices || {}).filter(device => {
+    const live = S.live[device.name] || S.live[device.ieee] || {};
+    return live.online === true;
+  }).length;
   const kpis = $('#kpis');
   if (kpis) {
-    const errs = S.logs.filter(l => l.level === 'error').length;
-    const warns = S.logs.filter(l => l.level === 'warning').length;
-    const devCount = Object.keys(S.devices).length;
+    const errors = S.logs.filter(line => ['error','fatal','critical'].includes(String(line.level || '').toLowerCase())).length;
+    const warnings = S.logs.filter(line => ['warning','warn'].includes(String(line.level || '').toLowerCase())).length;
     kpis.innerHTML = `
-      <div class="kpi"><div class="n" style="color:var(--err)">${errs}</div><div class="l">Errors</div></div>
-      <div class="kpi"><div class="n" style="color:var(--warn)">${warns}</div><div class="l">Warnings</div></div>
-      <div class="kpi"><div class="n">${problems.length}</div><div class="l">Erkannte Probleme</div></div>
-      <div class="kpi"><div class="n">${normalEvents.length}</div><div class="l">Normale Ereignisse</div></div>
-      <div class="kpi"><div class="n">${devCount}</div><div class="l">Geräte</div></div>
-    `;
+      <div class="kpi"><div class="n">${problems.length}</div><div class="l">Erkannte Problemereignisse</div></div>
+      <div class="kpi"><div class="n">${categoryCounts.ROUTING || 0}</div><div class="l">Routing-Fehler</div></div>
+      <div class="kpi"><div class="n">${categoryCounts.TIMEOUT || 0}</div><div class="l">Echte Timeouts</div></div>
+      <div class="kpi"><div class="n">${errors} / ${warnings}</div><div class="l">Log-Fehler / Warnungen</div></div>
+      <div class="kpi"><div class="n">${Object.keys(S.devices || {}).length}</div><div class="l">Geräte · ${onlineCount} mit Online-Status</div></div>`;
+  }
+
+  const status = $('#overviewStatus');
+  if (status) {
+    status.textContent = d.mqtt_subscribed ? 'MQTT verbunden · Datenempfang aktiv' : d.mqtt_connected ? 'MQTT verbunden · Abo wird geprüft' : 'MQTT nicht verbunden';
+    status.className = 'chip ' + (d.mqtt_subscribed ? 'ok' : d.mqtt_connected ? 'warn' : 'err');
+  }
+
+  const attention = $('#attentionSummary');
+  if (attention) {
+    const notes = [];
+    const unsupported = Object.values(S.devices || {}).filter(device => device.supported === false);
+    const repeatedLeaves = Object.entries(eventsByDevice).filter(([,v]) => v.left >= 2).sort((a,b) => b[1].left-a[1].left);
+    if (unsupported.length) {
+      const names = unsupported.slice(0,4).map(device => device.name).join(', ');
+      notes.push('<div class="attention-item is-warn"><strong>Nicht unterstützte Geräte</strong><span>'+esc(names)+(unsupported.length>4?' und '+(unsupported.length-4)+' weitere':'')+'. Modell-/Funktionsunterstützung in Zigbee2MQTT prüfen.</span></div>');
+    }
+    if (repeatedLeaves.length) {
+      const names = repeatedLeaves.slice(0,3).map(([name,v]) => esc(name)+' ('+v.left+'× verlassen)').join(' · ');
+      notes.push('<div class="attention-item is-warn"><strong>Wiederholte Netzwerkaustritte</strong><span>'+names+'. Join-/Leave-Zeitpunkte im Geräteereignis-Protokoll vergleichen.</span></div>');
+    }
+    if ((categoryCounts.ROUTING || 0) >= 10) {
+      notes.push('<div class="attention-item"><strong>Viele Routingfehler</strong><span>'+(categoryCounts.ROUTING || 0)+' Routingfehler im Puffer. Mehrere Geräte betroffen; die Meldungen allein verraten nicht den tatsächlichen Funkweg.</span></div>');
+    }
+    if ((categoryCounts.TIMEOUT || 0) >= 10) {
+      notes.push('<div class="attention-item"><strong>Geräte antworten nicht rechtzeitig</strong><span>'+(categoryCounts.TIMEOUT || 0)+' echte Timeout-Meldungen. ZCL-Antworten und betroffene Geräte im Log vergleichen.</span></div>');
+    }
+    if (categoryCounts.INVALID_COMMAND) {
+      notes.push('<div class="attention-item"><strong>Befehl ohne gültiges Ziel</strong><span>'+(categoryCounts.INVALID_COMMAND)+'× „get state“ ohne zugeordnetes Gerät. Quelle des Befehls suchen; nicht als Funkfehler werten.</span></div>');
+    }
+    attention.innerHTML = notes.length ? notes.join('') : '<p class="empty">Im aktuellen Puffer gibt es keine priorisierten Hinweise. Die Detailbereiche zeigen die vollständige Auswertung.</p>';
+  }
+
+  const eventBox = $('#eventSummary');
+  if (eventBox) {
+    const joined = lifecycle.filter(event => event.action === 'joined').length;
+    const left = lifecycle.filter(event => event.action === 'left').length;
+    eventBox.innerHTML = lifecycle.length
+      ? '<div class="event-counts"><span><b>'+joined+'</b> Anmeldungen</span><span><b>'+left+'</b> Netzwerkaustritte</span></div><div class="event-list">'+lifecycle.slice(0,7).map(event => '<div class="event-row '+(event.action==='left'?'event-left':'event-joined')+'"><span>'+ (event.action==='left'?'Netzwerk verlassen':'Angemeldet') +'</span><strong>'+esc(event.name)+'</strong><time>'+esc(event.ts ? new Date(event.ts).toLocaleTimeString('de-DE') : '–')+'</time></div>').join('')+'</div><small class="muted">Eine Anmeldung kann auch ein Rejoin eines bereits bekannten Geräts sein.</small>'
+      : '<p class="empty">Keine An-/Abmeldeereignisse im aktuellen Log-Puffer.</p>';
+  }
+
+  const byMin = {};
+  for (const line of problems) {
+    if (!line.ts) continue;
+    const key = new Date(line.ts).toISOString().slice(0,16);
+    byMin[key] = (byMin[key] || 0) + 1;
   }
   const chart = $('#chart');
   if (chart) {
     const keys = Object.keys(byMin).sort().slice(-40);
-    const max = Math.max(1, ...keys.map(k => byMin[k]));
+    const max = Math.max(1,...keys.map(key => byMin[key]));
     chart.innerHTML = keys.length
-      ? `<div style="display:flex;align-items:flex-end;gap:2px;height:90px">${keys.map(k => `<div title="${esc(k)}: ${byMin[k]}" style="flex:1;background:var(--err);opacity:.85;height:${(byMin[k]/max*100)}%;min-width:3px;border-radius:2px 2px 0 0"></div>`).join('')}</div>`
-      : '<p class="empty">Noch keine Probleme im Puffer</p>';
+      ? '<div class="problem-timeline">'+keys.map(key => '<div title="'+esc(key)+': '+byMin[key]+'" style="height:'+Math.max(3,byMin[key]/max*100)+'%"></div>').join('')+'</div>'
+      : '<p class="empty">Noch keine echten Probleme im Puffer.</p>';
   }
+
   const topdev = $('#topdev');
   if (topdev) {
     const counts = {};
-    for (const l of problems) {
-      const devices = problemDeviceNames(l);
-      for (const d of devices) counts[d] = (counts[d] || 0) + 1;
-    }
-    const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 12);
+    for (const line of problems) for (const name of problemDeviceNames(line)) counts[name] = (counts[name] || 0) + 1;
+    const sorted = Object.entries(counts).sort((a,b) => b[1]-a[1]).slice(0,10);
     topdev.innerHTML = sorted.length
-      ? `<div class="problem-device-list">${sorted.map(([n, c]) => `<div class="problem-device"><strong>${esc(n)}</strong><span>${c} Meldungen</span></div>`).join('')}</div>`
+      ? '<div class="problem-device-list">'+sorted.map(([name,count]) => '<div class="problem-device"><strong>'+esc(name)+'</strong><span>'+count+' Ereignisse</span></div>').join('')+'</div>'
       : '<p class="empty">Keine gerätebezogenen Probleme</p>';
   }
+
   const cats = $('#cats');
   if (cats) {
-    const byCat = {};
-    for (const l of problems) {
-      const p = categorize(l);
-      if (!p) continue;
-      if (!byCat[p.cat]) byCat[p.cat] = { label: p.label, hint: p.hint, n: 0 };
-      byCat[p.cat].n++;
-    }
-    const entries = Object.entries(byCat).sort((a, b) => b[1].n - a[1].n);
+    const entries = Object.entries(categoryCounts).map(([cat,n]) => {
+      const pattern = PROBLEM_PATTERNS.find(item => item.cat === cat);
+      return {cat,n,label:pattern?.label || (cat==='ERROR'?'Sonstiger Fehler':cat==='WARNING'?'Sonstige Warnung':cat)};
+    }).sort((a,b) => b.n-a.n);
     cats.innerHTML = entries.length
-      ? entries.map(([cat,e]) => `<button type="button" class="log-category" data-log-category="${esc(cat)}"><span class="log-category-main"><strong>${esc(e.label)}</strong><small>${esc(e.hint)}</small></span><b>${e.n}</b><span class="log-category-arrow">›</span></button>`).join('')
+      ? entries.map(entry => '<button type="button" class="log-category" data-log-category="'+esc(entry.cat)+'"><span class="log-category-main"><strong>'+esc(entry.label)+'</strong><small>Zum passenden Log filtern</small></span><b>'+entry.n+'</b><span class="log-category-arrow">›</span></button>').join('')
       : '<p class="empty">Keine klassifizierten Probleme</p>';
   }
 }
@@ -586,27 +672,37 @@ function renderLog() {
   }
 }
 
+function deviceStatus(d, live) {
+  if (d.disabled) return {label:'Deaktiviert',cls:''};
+  if (live.online === false) return {label:'Offline',cls:'is-offline'};
+  if (d.supported === false) return {label:'Nicht unterstützt',cls:'is-warning'};
+  if (d.interview && String(d.interview).toUpperCase() !== 'SUCCESSFUL') {
+    if (String(d.type || '').toLowerCase().includes('greenpower')) return {label:'Green Power',cls:'is-special'};
+    return {label:'Interview fehlgeschlagen',cls:'is-warning'};
+  }
+  if (live.online === true) return {label:'Online',cls:'is-online'};
+  return {label:'Status unbekannt',cls:''};
+}
+
 function renderDevices() {
   const q = ($('#dQ')?.value || '').trim().toLowerCase();
   let list = Object.values(S.devices || {});
-  if (q) list = list.filter(d => ((d.name || '') + ' ' + (d.ieee || '') + ' ' + (d.model || '')).toLowerCase().includes(q));
-  list.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+  if (q) list = list.filter(d => ((d.name || '') + ' ' + (d.ieee || '') + ' ' + (d.model || '') + ' ' + (d.vendor || '')).toLowerCase().includes(q));
+  list.sort((a,b) => (a.name || '').localeCompare(b.name || ''));
   const tbody = $('#dtable');
   const cards = $('#deviceCards');
-  if (tbody) tbody.innerHTML = '<thead><tr><th>Name</th><th>IEEE</th><th>LQI</th><th>Batterie</th><th>Typ</th><th>Status</th><th>Modell</th></tr></thead><tbody>' + list.map(d => {
+  if (tbody) tbody.innerHTML = '<thead><tr><th>Gerät</th><th>Status</th><th>Typ</th><th>Signal</th><th>Batterie</th><th>Interview</th><th>Modell / Hersteller</th><th>IEEE</th></tr></thead><tbody>' + list.map(d => {
     const live = S.live[d.name] || S.live[d.ieee] || {};
-    const lqi = live.lqi ?? '–';
-    const online = live.online === false ? 'Offline' : (live.online ? 'Online' : (d.disabled ? 'Deaktiviert' : '–'));
-    return '<tr><td class="dev">' + esc(d.name || 'Unbenannt') + '</td><td><code>' + esc(d.ieee || '') + '</code></td><td>' + lqi + '</td><td>' + (live.batt != null ? esc(live.batt) + ' %' : '–') + '</td><td>' + esc(d.type || '') + '</td><td><span class="status-pill ' + (online === 'Online' ? 'is-online' : online === 'Offline' ? 'is-offline' : '') + '">' + online + '</span></td><td>' + esc(d.model || '–') + '</td></tr>';
+    const status = deviceStatus(d,live);
+    return '<tr><td class="dev">'+esc(d.name || 'Unbenannt')+'</td><td><span class="status-pill '+status.cls+'">'+esc(status.label)+'</span></td><td>'+esc(d.type || '–')+'</td><td>'+(live.lqi ?? '–')+'</td><td>'+(live.batt != null ? esc(live.batt)+' %' : '–')+'</td><td>'+esc(d.interview || '–')+'</td><td>'+esc([d.model,d.vendor].filter(Boolean).join(' · ') || '–')+'</td><td><code>'+esc(d.ieee || '')+'</code></td></tr>';
   }).join('') + '</tbody>';
   if (cards) cards.innerHTML = list.map(d => {
     const live = S.live[d.name] || S.live[d.ieee] || {};
-    const online = live.online === false ? 'Offline' : (live.online ? 'Online' : (d.disabled ? 'Deaktiviert' : 'Status unbekannt'));
-    const statusClass = online === 'Online' ? 'is-online' : online === 'Offline' ? 'is-offline' : '';
-    return '<article class="device-card"><div class="device-card-head"><strong>' + esc(d.name || 'Unbenanntes Gerät') + '</strong><span class="status-pill ' + statusClass + '">' + online + '</span></div><div class="device-card-grid"><div><span>Typ</span><b>' + esc(d.type || '–') + '</b></div><div><span>Signal (LQI)</span><b>' + (live.lqi ?? '–') + '</b></div><div><span>Batterie</span><b>' + (live.batt != null ? esc(live.batt) + ' %' : '–') + '</b></div><div><span>Modell</span><b>' + esc(d.model || '–') + '</b></div></div><div class="device-card-ieee"><span>IEEE</span><code>' + esc(d.ieee || '') + '</code></div></article>';
+    const status = deviceStatus(d,live);
+    return '<article class="device-card"><div class="device-card-head"><strong>'+esc(d.name || 'Unbenanntes Gerät')+'</strong><span class="status-pill '+status.cls+'">'+esc(status.label)+'</span></div><div class="device-card-grid"><div><span>Typ</span><b>'+esc(d.type || '–')+'</b></div><div><span>Signal (LQI)</span><b>'+(live.lqi ?? '–')+'</b></div><div><span>Batterie</span><b>'+(live.batt != null ? esc(live.batt)+' %' : '–')+'</b></div><div><span>Interview</span><b>'+esc(d.interview || '–')+'</b></div><div><span>Modell</span><b>'+esc(d.model || '–')+'</b></div><div><span>Hersteller</span><b>'+esc(d.vendor || '–')+'</b></div></div><div class="device-card-ieee"><span>IEEE</span><code>'+esc(d.ieee || '')+'</code></div></article>';
   }).join('') || '<p class="empty">Keine Geräte gefunden.</p>';
   const info = $('#dInfo');
-  if (info) info.textContent = list.length + ' Geräte';
+  if (info) info.textContent = list.length + ' Geräte · Status, Unterstützung und Interview getrennt bewertet';
 }
 
 function buildMapPositions(nodes, links) {
