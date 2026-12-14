@@ -42,7 +42,7 @@ PROBLEM_RES = [
     (re.compile(r"(?:adapter|coordinator).*(?:error|fail|disconnect|not responding)|(?:failed to start|failed to connect).*adapter|ASH.*(?:error|fail)|NCP.*(?:error|fail)", re.I), "ADAPTER"),
 ]
 IEEE_RE = re.compile(r"\b(0x[0-9a-fA-F]{16})\b")
-NWK_REF_RE = re.compile(r"(?:for\s+['"]?(\d{1,5})['"]?|target['"]?\s*[:=]\s*['"]?(\d{1,5}))", re.I)
+NWK_REF_RE = re.compile(r"""(?:for\s+["']?(\d{1,5})["']?|target["']?\s*[:=]\s*["']?(\d{1,5}))""", re.I)
 NAME_HINT_RE = re.compile(r"'([^']{2,40})'|\"([^\"]{2,40})\"")
 
 
